@@ -38,3 +38,26 @@ def test_duplicate_username_is_rejected(tmp_path):
             "testuser",
             "anotherpassword",
         )
+
+def test_empty_username_is_rejected(tmp_path):
+    repository = UserRepository(tmp_path / "test_movies.db")
+    auth_service = AuthService(repository)
+
+    with pytest.raises(ValueError):
+        auth_service.register_user("", "password123")
+
+
+def test_empty_password_is_rejected(tmp_path):
+    repository = UserRepository(tmp_path / "test_movies.db")
+    auth_service = AuthService(repository)
+
+    with pytest.raises(ValueError):
+        auth_service.register_user("testuser", "")
+
+
+def test_short_password_is_rejected(tmp_path):
+    repository = UserRepository(tmp_path / "test_movies.db")
+    auth_service = AuthService(repository)
+
+    with pytest.raises(ValueError):
+        auth_service.register_user("testuser", "short")

@@ -27,21 +27,28 @@ class UserRepository:
         """)
 
     def create_user(self, username, password_hash, password_salt):
-        with self._connect() as connection:
-            cursor = connection.execute(
-                """
-                INSERT INTO users (username, password_hash, password_salt)
-                VALUES (?, ?, ?)
-                """,
-                (username, password_hash, password_salt),
-            )
+        try:
+            with self._connect() as connection:
+                cursor = connection.execute(
+                    """
+                    INSERT INTO users (username, password_hash, password_salt)
+                    VALUES (?, ?, ?)
+                    """,
+                    (username, password_hash, password_salt),
+                )
 
-        return User(
-            user_id=cursor.lastrowid,
-            username=username,
-            password_hash=password_hash,
-            password_salt=password_salt,
-        )
+                return User(
+                    user_id=cursor.lastrowid,
+                    username=username,
+                    password_hash=password_hash,
+                    password_salt=password_salt,
+                )
+
+        except sqlite3.IntegrityError as error:
+            raise ValueError("Username already exists.") from error
+
+        except sqlite3.Error as error:
+            raise RuntimeError("A database error occurred.") from error
     
     def get_user_by_username(self, username):
         with self._connect() as connection:
