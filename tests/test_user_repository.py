@@ -26,3 +26,16 @@ def test_users_table_creation(tmp_path):
 
     assert table is not None
     assert table[0] == "users"
+
+def test_create_user(tmp_path):
+    database = tmp_path / "test_movies.db"
+    repository = UserRepository(database)
+
+    user = repository.create_user(
+        "testuser",
+        "fake_hash_for_testing",
+    )
+
+    assert user.user_id is not None
+    assert user.username == "testuser"
+    assert user.password_hash == "fake_hash_for_testing"
