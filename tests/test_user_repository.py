@@ -34,8 +34,10 @@ def test_create_user(tmp_path):
     user = repository.create_user(
         "testuser",
         "fake_hash_for_testing",
+        "fake_salt_for_testing",
     )
 
     assert user.user_id is not None
     assert user.username == "testuser"
     assert user.password_hash == "fake_hash_for_testing"
+    assert user.password_salt == "fake_salt_for_testing"
