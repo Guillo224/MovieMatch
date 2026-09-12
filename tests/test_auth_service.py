@@ -61,3 +61,40 @@ def test_short_password_is_rejected(tmp_path):
 
     with pytest.raises(ValueError):
         auth_service.register_user("testuser", "short")
+
+def test_login_success(tmp_path):
+    repository = UserRepository(tmp_path / "test_movies.db")
+    auth_service = AuthService(repository)
+
+    auth_service.register_user("testuser", "password123")
+
+    user = auth_service.login_user(
+        "testuser",
+        "password123",
+    )
+
+    assert user.username == "testuser"
+
+
+def test_login_wrong_password(tmp_path):
+    repository = UserRepository(tmp_path / "test_movies.db")
+    auth_service = AuthService(repository)
+
+    auth_service.register_user("testuser", "password123")
+
+    with pytest.raises(ValueError):
+        auth_service.login_user(
+            "testuser",
+            "wrongpassword",
+        )
+
+
+def test_login_unknown_user(tmp_path):
+    repository = UserRepository(tmp_path / "test_movies.db")
+    auth_service = AuthService(repository)
+
+    with pytest.raises(ValueError):
+        auth_service.login_user(
+            "nobody",
+            "password123",
+        )

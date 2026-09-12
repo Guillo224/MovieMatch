@@ -18,9 +18,9 @@ class AuthService:
             salt,
             100_000,
         )
-
-        return salt.hex(), password_hash.hex()
         
+        return password_hash.hex(), salt.hex()     
+   
     def register_user(self, username: str, password: str):
         # checks 
         username = username.strip()
@@ -41,7 +41,6 @@ class AuthService:
             password_hash,
             password_salt,
         )
-
         
         existing_user = self.user_repository.get_user_by_username(username)
 
@@ -55,3 +54,34 @@ class AuthService:
             password_hash,
             password_salt,
         )
+    def login_user(self, username: str, password: str):
+        try:
+            username = username.strip()
+
+            if not username or not password:
+                raise ValueError("Username and password are required.")
+
+            user = self.user_repository.get_user_by_username(username)
+
+            if user is None:
+                raise ValueError("Invalid username or password.")
+
+            stored_salt = bytes.fromhex(user.password_salt)
+
+            password_hash = hashlib.pbkdf2_hmac(
+                "sha256",
+                password.encode("utf-8"),
+                stored_salt,
+                100_000,
+            ).hex()
+
+            if password_hash != user.password_hash:
+                raise ValueError("Invalid username or password.")
+
+            return user
+
+        except ValueError:
+            raise
+
+        except Exception as error:
+            raise RuntimeError("Unable to complete login.") from error
