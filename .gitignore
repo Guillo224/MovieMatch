@@ -15,8 +15,8 @@ env/
 .vscode/
 .idea/
 
-# Claude Code local instructions (private, not for GitLab)
-CLAUDE.local.md
+# Local dev instructions (personal, not shared with the team)
+dev-notes.local.md
 
 # OS
 .DS_Store
