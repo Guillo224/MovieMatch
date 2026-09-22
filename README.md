@@ -26,32 +26,72 @@ A desktop application that provides personalized movie recommendations based on 
 - Python 3
 - Git
 
-### Installation
-
-Clone the repository and enter the project directory:
+### 1. Clone the repository
 
 ```bash
 git clone <repository-url>
 cd coen3410-project
 ```
 
-Install the required Python dependencies:
+### 2. Create and activate a virtual environment
+
+**Windows:**
 
 ```bash
-python -m pip install -r requirements.txt
+python -m venv .venv
+.venv\Scripts\activate
+```
+
+**Linux/WSL2:**
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+```
+
+### 3. Install dependencies
+
+```bash
+pip install -r requirements.txt
 ```
 
 The required packages are listed in `requirements.txt`.
 
-## Running the Application
+### 4. Download the MovieLens dataset
 
-Run the application from the project root directory:
+Download the **ml-32m** dataset from [grouplens.org/datasets/movielens/32m](https://grouplens.org/datasets/movielens/32m/) and extract it into `data/ml-32m/`.
+
+> **Warning:** the zip often double-nests into `data/ml-32m/ml-32m/`. After extracting, make sure `movies.csv`, `ratings.csv`, `links.csv`, and `tags.csv` end up directly inside `data/ml-32m/` — not in a nested `ml-32m/ml-32m/` subfolder — or the app won't find them.
+
+### 5. Run the application
+
+With the virtual environment activated, always run the app as a module from the project root — never by double-clicking `main.py` or using an editor's "Run" button directly on the file:
 
 ```bash
 python -m src.main
 ```
 
+**Why:** running `main.py` directly by file path makes Python treat `src/` as the root for imports instead of the project root, causing `No module named 'src'`. Running it as a module (`-m src.main`) keeps the project root as the import root, matching the absolute `src.…` imports used throughout the codebase.
+
 The application currently opens to the login interface. New users can navigate to the registration interface to create an account and then return to the login screen.
+
+### Troubleshooting
+
+**`python` isn't found in Git Bash, even with the venv activated**
+
+The terminal may be falling back to the Windows Store alias instead of using the venv's Python. Re-activating the venv fixes this by putting the venv's own `python.exe` first in `PATH`:
+
+```bash
+source .venv/Scripts/activate
+```
+
+**`pip install` fails on a package with a DLL load error**
+
+This is usually a corrupted partial download from an unstable connection, not a real security block. Retry with a clean, forced reinstall:
+
+```bash
+pip install --force-reinstall --no-cache-dir <package>
+```
 
 ## Testing
 
