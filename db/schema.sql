@@ -1,11 +1,7 @@
--- Pablo's part
--- This is one of the documents for issue #10 of the sep 15-20 schedule
--- sql code for the sqlite schema
+-- MovieMatch schema (Issue #2, NFR-03)
+PRAGMA foreign_keys = ON;  -- SQLite has this OFF by default per connection; without it, the FOREIGN KEY clauses below are silently ignored.
 
--- MovieMatch — SQLite schema (Issue #10, NFR-03)
-PRAGMA foreign_keys = ON;  -- SQLite las trae OFF por defecto en cada conexión; sin esto, las FOREIGN KEY de abajo se ignoran silenciosamente.
-
--- users: cuentas locales (FR-01)
+-- users: local accounts (FR-01)
 CREATE TABLE IF NOT EXISTS users (
     user_id             INTEGER PRIMARY KEY AUTOINCREMENT,
     username            TEXT    NOT NULL UNIQUE,
@@ -14,10 +10,9 @@ CREATE TABLE IF NOT EXISTS users (
     created_at          TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
--- movies: catálogo MovieLens ml-32m
--- movie_id reutiliza el movieId propio de MovieLens (llave natural) en vez de un id
--- autoincremental, para que la importación (issue #8) y la reconciliación con TMDB
--- (issue #3) no necesiten una tabla de traducción de IDs.
+-- movies: MovieLens ml-32m catalog
+-- movie_id reuses MovieLens' own movieId (natural key) instead of an autoincrement id,
+-- so import (issue #8) and TMDB reconciliation (issue #3) never need an ID translation table.
 CREATE TABLE IF NOT EXISTS movies (
     movie_id      INTEGER PRIMARY KEY,
     tmdb_id       INTEGER,
@@ -25,14 +20,14 @@ CREATE TABLE IF NOT EXISTS movies (
     release_year  INTEGER,
     synopsis      TEXT,
     poster_path   TEXT,
-    avg_rating    REAL,          -- promedio comunitario de MovieLens (display/FR-03, onboarding/FR-08) — NO es la calificación personal del usuario
+    avg_rating    REAL,          -- MovieLens community average (display/FR-03, onboarding/FR-08) — NOT the user's personal rating
     rating_count  INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_movies_tmdb_id ON movies (tmdb_id);
 
--- genres / movie_genres: normalizados a partir del string de géneros de MovieLens,
--- porque el motor de recomendación necesita un vector con una dimensión por género.
+-- genres / movie_genres: normalized from MovieLens' genre string, because the
+-- recommendation engine needs one vector dimension per genre.
 CREATE TABLE IF NOT EXISTS genres (
     genre_id INTEGER PRIMARY KEY AUTOINCREMENT,
     name     TEXT NOT NULL UNIQUE
@@ -48,9 +43,9 @@ CREATE TABLE IF NOT EXISTS movie_genres (
 
 CREATE INDEX IF NOT EXISTS idx_movie_genres_genre_id ON movie_genres (genre_id);
 
--- ratings: calificación personal del usuario (FR-04) — insumo del motor de recomendación.
--- La llave primaria compuesta (user_id, movie_id) garantiza una sola calificación por
--- usuario por película, sin necesitar un id separado ni chequeo extra en la app.
+-- ratings: the user's own personal rating (FR-04) — input to the recommendation engine.
+-- The composite primary key (user_id, movie_id) guarantees one rating per user per movie,
+-- with no separate id column and no extra application-level check needed.
 CREATE TABLE IF NOT EXISTS ratings (
     user_id  INTEGER NOT NULL,
     movie_id INTEGER NOT NULL,
@@ -63,7 +58,7 @@ CREATE TABLE IF NOT EXISTS ratings (
 
 CREATE INDEX IF NOT EXISTS idx_ratings_movie_id ON ratings (movie_id);
 
--- watchlist: lista de "quiero ver" del usuario (FR-06) — misma lógica de llave compuesta que ratings.
+-- watchlist: the user's "want to watch" list (FR-06) — same composite-key logic as ratings.
 CREATE TABLE IF NOT EXISTS watchlist (
     user_id  INTEGER NOT NULL,
     movie_id INTEGER NOT NULL,
