@@ -15,6 +15,9 @@ env/
 .vscode/
 .idea/
 
+# Local dev instructions (personal, not shared with the team)
+dev-notes.local.md
+
 # OS
 .DS_Store
 Thumbs.db
@@ -23,6 +26,9 @@ Thumbs.db
 .pytest_cache/
 .coverage
 htmlcov/
+
+# Data (MovieLens dataset and generated databases)
+data/
 
 # Database
 *.db
