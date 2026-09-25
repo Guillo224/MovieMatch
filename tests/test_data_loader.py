@@ -1,4 +1,6 @@
-from src.data_loader import parse_movie_title
+import pandas as pd
+
+from src.data_loader import parse_movie_title, write_movies_to_sqlite
 
 
 def test_inverts_simple_trailing_article():
@@ -30,3 +32,34 @@ def test_no_article_left_unchanged():
 
 def test_missing_year_returns_none():
     assert parse_movie_title("Terrible Joe Moran") == ("Terrible Joe Moran", None)
+
+
+def test_write_movies_to_sqlite_uses_shared_schema(tmp_path):
+    database = tmp_path / "test_movies.db"
+    df = pd.DataFrame(
+        {
+            "movieId": [1],
+            "clean_title": ["Toy Story"],
+            "year": [1995],
+            "genres": ["Adventure|Animation"],
+            "average_rating": [3.9],
+            "rating_count": [100],
+        }
+    )
+
+    write_movies_to_sqlite(df, database)
+
+    import sqlite3
+
+    conn = sqlite3.connect(database)
+    try:
+        row = conn.execute(
+            "SELECT movie_id, title, release_year, rating_count, tmdb_id "
+            "FROM movies WHERE movie_id = 1"
+        ).fetchone()
+        assert row == (1, "Toy Story", 1995, 100, None)
+
+        genre_count = conn.execute("SELECT COUNT(*) FROM genres").fetchone()[0]
+        assert genre_count == 2
+    finally:
+        conn.close()
