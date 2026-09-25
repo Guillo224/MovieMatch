@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from db.db_init import DEFAULT_DB_PATH, get_connection
+
 RATING_COUNT_THRESHOLD = 50
 
 ARTICLES = {"The", "A", "An"}
@@ -110,47 +112,9 @@ def build_movie_dataset(
     ]
 
 
-# movies / genres / movie_genres portion of Pablo's schema (Issue #10,
-# db/schema.sql on origin/feature/sqlite-schema-persistence-layer, not yet
-# merged). users/ratings/watchlist are that module's responsibility, not
-# this loader's, so they aren't created here.
-MOVIES_SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS movies (
-    movie_id      INTEGER PRIMARY KEY,
-    tmdb_id       INTEGER,
-    title         TEXT    NOT NULL,
-    release_year  INTEGER,
-    synopsis      TEXT,
-    poster_path   TEXT,
-    avg_rating    REAL,
-    rating_count  INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE INDEX IF NOT EXISTS idx_movies_tmdb_id ON movies (tmdb_id);
-
-CREATE TABLE IF NOT EXISTS genres (
-    genre_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name     TEXT NOT NULL UNIQUE
-);
-
-CREATE TABLE IF NOT EXISTS movie_genres (
-    movie_id INTEGER NOT NULL,
-    genre_id INTEGER NOT NULL,
-    PRIMARY KEY (movie_id, genre_id),
-    FOREIGN KEY (movie_id) REFERENCES movies (movie_id) ON DELETE CASCADE,
-    FOREIGN KEY (genre_id) REFERENCES genres (genre_id) ON DELETE CASCADE
-);
-
-CREATE INDEX IF NOT EXISTS idx_movie_genres_genre_id ON movie_genres (genre_id);
-"""
-
-
-def write_movies_to_sqlite(df: pd.DataFrame, db_path: str | Path = "data/movies.db") -> None:
-    conn = sqlite3.connect(db_path)
+def write_movies_to_sqlite(df: pd.DataFrame, db_path: str | Path = DEFAULT_DB_PATH) -> None:
+    conn = get_connection(db_path)
     try:
-        conn.execute("PRAGMA foreign_keys = ON;")
-        conn.executescript(MOVIES_SCHEMA_SQL)
-
         movie_rows = []
         genre_names = set()
         movie_genre_pairs = []
@@ -231,7 +195,7 @@ if __name__ == "__main__":
     )
     print(f"Ratings aggregation time: {elapsed:.2f}s")
 
-    db_path = Path("data/movies.db")
+    db_path = DEFAULT_DB_PATH
     write_movies_to_sqlite(merged, db_path)
 
     verify_conn = sqlite3.connect(db_path)
