@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS users (
     user_id             INTEGER PRIMARY KEY AUTOINCREMENT,
     username            TEXT    NOT NULL UNIQUE,
     password_hash       TEXT    NOT NULL,
+    password_salt       TEXT    NOT NULL, --per-user salt used by AuthService when hashing (issue #9)
     onboarding_complete INTEGER NOT NULL DEFAULT 0 CHECK (onboarding_complete IN (0, 1)),
     created_at          TEXT    NOT NULL DEFAULT (datetime('now'))
 );

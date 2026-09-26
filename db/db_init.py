@@ -33,6 +33,25 @@ from pathlib import Path
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 DEFAULT_DB_PATH = "data/movies.db"
 
+# Columns added after some local databases were already created.
+# CREATE TABLE IF NOT EXISTS never changes a table that already exists,
+# so each column listed here is added with ALTER TABLE only if missing.
+# SQLite does not allow ADD COLUMN with a default like datetime('now'),
+# so created_at is added without one on older databases.
+
+_COLUMN_MIGRATIONS = [
+    ("users", "password_salt", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "onboarding_complete", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "created_at", "TEXT"),
+]
+
+
+def _apply_migrations(conn: sqlite3.Connection) -> None:
+    for table, column, definition in _COLUMN_MIGRATIONS:
+        existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
 
 def get_connection(db_path: str = DEFAULT_DB_PATH) -> sqlite3.Connection:
     """Open a SQLite connection with FKs enforced and schema applied.
@@ -46,6 +65,7 @@ def get_connection(db_path: str = DEFAULT_DB_PATH) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON;")
     with open(SCHEMA_PATH, "r", encoding="utf-8") as f:
         conn.executescript(f.read())
+    _apply_migrations(conn)
     conn.commit()
     return conn
 
