@@ -30,6 +30,9 @@ htmlcov/
 # Data (MovieLens dataset and generated databases)
 data/
 
+# TMDB posters (too large for git; packaging is issue #11)
+assets/posters/
+
 # Database
 *.db
 *.sqlite
