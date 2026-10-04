@@ -18,3 +18,5 @@ class Movie:
     rating_count: int = 0
     # A new empty list for each movie, so they don't share the same one.
     genres: list[str] = field(default_factory=list)
+    # Up to 5 top-billed TMDB cast names (issue #5).
+    cast_names: list[str] = field(default_factory=list)

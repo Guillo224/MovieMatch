@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS movies (
     title         TEXT    NOT NULL,
     release_year  INTEGER,
     synopsis      TEXT,
+    cast_names    TEXT,          -- up to 5 TMDB cast names, ordered by billing, joined with "|" (issue #5)
     poster_path   TEXT,
     avg_rating    REAL,          -- MovieLens community average (display/FR-03, onboarding/FR-08) — NOT the user's personal rating
     rating_count  INTEGER NOT NULL DEFAULT 0

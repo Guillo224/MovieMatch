@@ -43,6 +43,7 @@ _COLUMN_MIGRATIONS = [
     ("users", "password_salt", "TEXT NOT NULL DEFAULT ''"),
     ("users", "onboarding_complete", "INTEGER NOT NULL DEFAULT 0"),
     ("users", "created_at", "TEXT"),
+    ("movies", "cast_names", "TEXT"),
 ]
 
 
