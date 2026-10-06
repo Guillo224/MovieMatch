@@ -118,6 +118,49 @@ class MovieRepository:
                 (min_ratings, limit),
             ).fetchall()
         return [row_to_movie(row) for row in rows]
+    
+    # Function added for issue #6
+    
+    def search_movies(self, title=None, genre=None, limit=50, offset=0):
+        # Main query for the Catalog screen (FR-03, issue #6).
+        # - No filters: browse the whole catalog one page at a time.
+        # - title and/or genre: only movies that match every filter given.
+        # Same order as the other queries: most rated first, then by title.
+        # The GUI asks for the next page with offset (page 2 = offset 50).
+        
+        if limit < 1 or offset < 0:
+            raise ValueError("limit must be at least 1 and offset can't be negative.")
+
+        conditions = []
+        params = []
+
+        # A blank search box means "no title filter", not "no results",
+        # so the Catalog screen can show everything before the user types.
+        if title and title.strip():
+            conditions.append("m.title LIKE ? ESCAPE '\\'")
+            params.append(f"%{_escape_like(title.strip())}%")
+
+        if genre:
+            conditions.append(
+                """EXISTS (SELECT 1
+                             FROM movie_genres mg
+                             JOIN genres g ON g.genre_id = mg.genre_id
+                            WHERE mg.movie_id = m.movie_id
+                              AND g.name = ? COLLATE NOCASE)"""
+            )
+            params.append(genre)
+
+        # Only our own fixed SQL pieces are joined into the query.
+        # Whatever the user typed always goes in through ? placeholders.
+        query = MOVIE_SELECT
+        if conditions:
+            query += " WHERE " + " AND ".join(conditions)
+        query += " ORDER BY m.rating_count DESC, m.title LIMIT ? OFFSET ?"
+        params.extend([limit, offset])
+
+        with self.database.transaction() as connection:
+            rows = connection.execute(query, params).fetchall()
+        return [row_to_movie(row) for row in rows]
 
     def get_all_genres(self):
         with self.database.transaction() as connection:
