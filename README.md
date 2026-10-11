@@ -57,11 +57,17 @@ pip install -r requirements.txt
 
 The required packages are listed in `requirements.txt`.
 
-### 4. Download the MovieLens dataset
+### 4. Get the dataset assets
 
-Download the **ml-32m** dataset from [grouplens.org/datasets/movielens/32m](https://grouplens.org/datasets/movielens/32m/) and extract it into `data/ml-32m/`.
+`data/movies.db` and `assets/posters/` are not stored in git (they're large binary files — see `.gitignore`). You'll receive a `moviematch-data-ml-32m.zip` archive from a teammate via shared drive.
 
-> **Warning:** the zip often double-nests into `data/ml-32m/ml-32m/`. After extracting, make sure `movies.csv`, `ratings.csv`, `links.csv`, and `tags.csv` end up directly inside `data/ml-32m/` — not in a nested `ml-32m/ml-32m/` subfolder — or the app won't find them.
+1. Unzip it **at the project root** — it already contains `data/movies.db`, `assets/posters/...`, and `data/reports/` (no manual moving of files needed).
+2. With the venv active, run:
+   ```bash
+   python -m src.dataset_packaging verify
+   ```
+   You should see `[PASS] manifest_verification: Local assets match the committed manifest.` If it fails, re-download the archive.
+3. Optionally, also run `python -m src.dataset_packaging validate` to see the full per-check breakdown (row counts, TMDB mapping, poster health, etc.) — the archive bundles the report files needed for this to work on your copy, not just the dev team's.
 
 ### 5. Run the application
 
@@ -93,17 +99,13 @@ This is usually a corrupted partial download from an unstable connection, not a 
 pip install --force-reinstall --no-cache-dir <package>
 ```
 
-## Getting the dataset assets
+### Regenerating the dataset (maintainers only)
 
-`data/movies.db` and `assets/posters/` are not stored in git (they're large binary files — see `.gitignore`). You'll receive a `moviematch-data-ml-32m.zip` archive from a teammate via shared drive.
+Most contributors don't need this — see "4. Get the dataset assets" above instead. This is only for rebuilding `data/movies.db` and `assets/posters/` from scratch (e.g. after a change to the MovieLens/TMDB pipeline); it is not required to run the app.
 
-1. Unzip it **at the project root** — it already contains `data/movies.db`, `assets/posters/...`, and `data/reports/` (no manual moving of files needed).
-2. With the venv active, run:
-   ```bash
-   python -m src.dataset_packaging verify
-   ```
-   You should see `[PASS] manifest_verification: Local assets match the committed manifest.` If it fails, re-download the archive.
-3. Optionally, also run `python -m src.dataset_packaging validate` to see the full per-check breakdown (row counts, TMDB mapping, poster health, etc.) — the archive bundles the report files needed for this to work on your copy, not just the dev team's.
+Download the **ml-32m** dataset from [grouplens.org/datasets/movielens/32m](https://grouplens.org/datasets/movielens/32m/) and extract it into `data/ml-32m/`.
+
+> **Warning:** the zip often double-nests into `data/ml-32m/ml-32m/`. After extracting, make sure `movies.csv`, `ratings.csv`, `links.csv`, and `tags.csv` end up directly inside `data/ml-32m/` — not in a nested `ml-32m/ml-32m/` subfolder — or the app won't find them.
 
 ## Testing
 
@@ -125,34 +127,6 @@ The current authentication tests verify functionality including:
 - Successful login
 - Incorrect password rejection
 - Unknown user rejection
-
-## Project Structure
-
-```text
-coen3410-project/
-├── docs/
-│   ├── architecture.md
-│   ├── requirements.md
-│   └── test-plan.md
-├── src/
-│   ├── database/
-│   │   └── user_repository.py
-│   ├── models/
-│   │   └── user.py
-│   ├── services/
-│   │   └── auth_service.py
-│   ├── ui/
-│   │   ├── login_window.py
-│   │   └── register_window.py
-│   └── main.py
-├── tests/
-│   ├── test_auth_service.py
-│   └── test_user_repository.py
-├── .gitignore
-├── .gitlab-ci.yml
-├── README.md
-└── requirements.txt
-```
 
 ## Current Implementation Status
 
