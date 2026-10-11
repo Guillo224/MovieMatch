@@ -103,6 +103,8 @@ pip install --force-reinstall --no-cache-dir <package>
 
 Most contributors don't need this — see "4. Get the dataset assets" above instead. This is only for rebuilding `data/movies.db` and `assets/posters/` from scratch (e.g. after a change to the MovieLens/TMDB pipeline); it is not required to run the app.
 
+Regenerating also requires a TMDB API read access token. Copy `.env.example` to `.env` at the project root and fill in `TMDB_READ_TOKEN` with your own token. `.env` is gitignored and must never be committed. This token is only used by the one-time regeneration scripts — the app itself never calls TMDB at runtime.
+
 Download the **ml-32m** dataset from [grouplens.org/datasets/movielens/32m](https://grouplens.org/datasets/movielens/32m/) and extract it into `data/ml-32m/`.
 
 > **Warning:** the zip often double-nests into `data/ml-32m/ml-32m/`. After extracting, make sure `movies.csv`, `ratings.csv`, `links.csv`, and `tags.csv` end up directly inside `data/ml-32m/` — not in a nested `ml-32m/ml-32m/` subfolder — or the app won't find them.
@@ -135,3 +137,11 @@ The project is under active development.
 Currently implemented functionality includes user registration and login, password hashing and salting, SQLite user persistence, authentication validation, exception handling, and PyQt6 navigation between the login and registration interfaces.
 
 Movie catalog, rating, watchlist, and recommendation functionality will be integrated as development continues.
+
+## Data Sources and Acknowledgments
+
+This project uses the [MovieLens ml-32m](https://grouplens.org/datasets/movielens/32m/) dataset, provided by GroupLens Research. Please cite:
+
+> F. Maxwell Harper and Joseph A. Konstan. 2015. The MovieLens Datasets: History and Context. ACM Transactions on Interactive Intelligent Systems (TiiS) 5, 4: 19:1–19:19.
+
+This product uses the TMDB API but is not endorsed or certified by [TMDB](https://www.themoviedb.org/).
