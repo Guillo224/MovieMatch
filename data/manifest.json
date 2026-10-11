@@ -1,9 +1,9 @@
 {
   "dataset_version": "ml-32m",
-  "generated_at": "2026-10-11T21:17:50.554349+00:00",
+  "generated_at": "2026-10-11T21:25:02.804797+00:00",
   "movies_db_path": "data/movies.db",
   "movies_db_size_bytes": 16560128,
-  "movies_db_sha256": "e09608615e85c397ab0e3822e4379d9008f5af91bc9610d1371c771818eb541c",
+  "catalog_content_sha256": "d4c31571e1d69bb23ca1e7944294983e884e6127c5956746ac1780a2d801da53",
   "posters_dir_path": "assets/posters",
   "poster_count": 15855,
   "posters_total_size_bytes": 310249003,

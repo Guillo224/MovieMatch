@@ -46,7 +46,7 @@ def test_build_reports_counts_and_checksums(connection, db_path, posters_dir):
     assert manifest.counts["movies"] == 1
     assert manifest.counts["genres"] == 1
     assert manifest.poster_count == 1
-    assert manifest.movies_db_sha256
+    assert manifest.catalog_content_sha256
     assert manifest.posters_combined_sha256
 
 
@@ -54,8 +54,18 @@ def test_build_is_deterministic_for_same_inputs(connection, db_path, posters_dir
     first = ManifestBuilder(db_path, posters_dir).build(connection)
     second = ManifestBuilder(db_path, posters_dir).build(connection)
 
-    assert first.movies_db_sha256 == second.movies_db_sha256
+    assert first.catalog_content_sha256 == second.catalog_content_sha256
     assert first.posters_combined_sha256 == second.posters_combined_sha256
+
+
+def test_catalog_content_checksum_changes_when_a_movie_changes(connection, db_path, posters_dir):
+    before = ManifestBuilder(db_path, posters_dir).build(connection)
+
+    connection.execute("UPDATE movies SET title = 'A Different Title' WHERE movie_id = 1")
+    connection.commit()
+    after = ManifestBuilder(db_path, posters_dir).build(connection)
+
+    assert before.catalog_content_sha256 != after.catalog_content_sha256
 
 
 def test_combined_poster_checksum_changes_when_a_file_changes(connection, db_path, posters_dir):
@@ -88,6 +98,27 @@ def test_verify_fails_when_poster_changes_after_manifest_was_written(connection,
     result = ManifestBuilder(db_path, posters_dir).verify(manifest_path, connection)
 
     assert not result.passed
+
+
+def test_verify_still_passes_after_teammate_creates_account_and_rates_a_movie(
+    connection, db_path, posters_dir, tmp_path
+):
+    # A whole-file hash would fail here: creating a user and rating a movie
+    # still writes to movies.db on disk, even though neither touches the
+    # catalog tables the checksum is actually meant to cover.
+    builder = ManifestBuilder(db_path, posters_dir)
+    manifest_path = tmp_path / "manifest.json"
+    builder.write(builder.build(connection), manifest_path)
+
+    connection.execute(
+        "INSERT INTO users (username, password_hash, password_salt) VALUES ('teammate', 'h', 's')"
+    )
+    connection.execute("INSERT INTO ratings (user_id, movie_id, rating) VALUES (1, 1, 4.5)")
+    connection.commit()
+
+    result = ManifestBuilder(db_path, posters_dir).verify(manifest_path, connection)
+
+    assert result.passed
 
 
 def test_verify_fails_when_manifest_file_is_missing(connection, db_path, posters_dir, tmp_path):

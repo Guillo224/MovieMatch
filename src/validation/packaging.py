@@ -5,8 +5,12 @@ distributable archive (issue #11).
 movies.db and assets/posters/ stay out of git (too large; see .gitignore).
 data/manifest.json is committed instead: it records enough checksums for a
 teammate who received the archive out-of-band to confirm their unzipped copy
-is byte-for-byte what the dev team packaged, without committing the assets
-themselves.
+matches what the dev team packaged, without committing the assets
+themselves. The movies.db checksum is a hash of catalog content (movies,
+genres, movie_genres), not of the file's raw bytes - the file also holds
+users/ratings/watchlist, which every teammate's own local use changes, so a
+whole-file hash would fail verify() for anyone who has ever logged in or
+rated a movie.
 """
 
 import hashlib
@@ -22,6 +26,15 @@ from src.validation.checks import CheckResult, DEFAULT_RATING_COUNT_THRESHOLD
 
 _PERSONAL_DATA_TABLES = ("ratings", "watchlist", "users")
 
+# (table, ORDER BY clause) - fixed processing order and fixed row order, so
+# the same catalog content always hashes to the same value. Every catalog
+# table goes here; _PERSONAL_DATA_TABLES above is deliberately excluded.
+_CATALOG_TABLES = (
+    ("genres", "genre_id"),
+    ("movies", "movie_id"),
+    ("movie_genres", "movie_id, genre_id"),
+)
+
 _HASH_CHUNK_SIZE = 1024 * 1024
 
 
@@ -31,7 +44,7 @@ class ManifestData:
     generated_at: str
     movies_db_path: str
     movies_db_size_bytes: int
-    movies_db_sha256: str
+    catalog_content_sha256: str
     posters_dir_path: str
     poster_count: int
     posters_total_size_bytes: int
@@ -44,6 +57,24 @@ def _sha256_file(path: Path) -> str:
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(_HASH_CHUNK_SIZE), b""):
             digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _catalog_content_sha256(connection: sqlite3.Connection) -> str:
+    """Hash of catalog table content only (genres, movies, movie_genres),
+    independent of the SQLite file's own bytes - so personal data written
+    to users/ratings/watchlist afterward never changes this value.
+
+    Rows are read in a fixed order (by primary key) and serialized with
+    repr(), which escapes any delimiter characters that might appear inside
+    a title, so no separator-collision risk between rows or columns.
+    """
+    digest = hashlib.sha256()
+    for table, order_by in _CATALOG_TABLES:
+        rows = connection.execute(f"SELECT * FROM {table} ORDER BY {order_by}").fetchall()
+        for row in rows:
+            digest.update(repr(tuple(row)).encode("utf-8"))
+        digest.update(f"--end:{table}--".encode("utf-8"))
     return digest.hexdigest()
 
 
@@ -108,7 +139,7 @@ class ManifestBuilder:
             generated_at=datetime.now(timezone.utc).isoformat(),
             movies_db_path=self._db_path.as_posix(),
             movies_db_size_bytes=self._db_path.stat().st_size,
-            movies_db_sha256=_sha256_file(self._db_path),
+            catalog_content_sha256=_catalog_content_sha256(connection),
             posters_dir_path=self._posters_dir.as_posix(),
             poster_count=poster_count,
             posters_total_size_bytes=posters_size,
@@ -137,8 +168,8 @@ class ManifestBuilder:
         current = self.build(connection)
 
         mismatches = []
-        if current.movies_db_sha256 != committed["movies_db_sha256"]:
-            mismatches.append("movies.db checksum differs")
+        if current.catalog_content_sha256 != committed["catalog_content_sha256"]:
+            mismatches.append("catalog content checksum differs")
         if current.posters_combined_sha256 != committed["posters_combined_sha256"]:
             mismatches.append("posters checksum differs")
         if current.poster_count != committed["poster_count"]:
