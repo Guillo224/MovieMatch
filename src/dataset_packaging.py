@@ -27,11 +27,12 @@ from src.validation.checks import (
     DataSanityCheck,
     IntegrityCheck,
     MetadataCompletenessCheck,
+    PlaceholderPosterCheck,
     PosterAssetCheck,
     RowCountCheck,
     TmdbMappingCheck,
 )
-from src.validation.config import resolve_assets_dir, resolve_data_dir
+from src.validation.config import resolve_assets_dir, resolve_data_dir, resolve_placeholder_poster_path
 from src.validation.packaging import ManifestBuilder, create_catalog_only_copy, create_distribution_archive
 from src.validation.report import ValidationReport, render_console, write_json
 from src.validation.validator import DatasetValidator
@@ -44,7 +45,7 @@ DATASET_VERSION = "ml-32m"
 REQUIRED_REPORT_FILENAMES = ("unmatched_titles.csv", "tmdb_enrichment_progress.csv")
 
 
-def _build_checks(reports_dir: Path, posters_dir: Path) -> list:
+def _build_checks(reports_dir: Path, posters_dir: Path, placeholder_path: Path) -> list:
     unmatched_csv, progress_csv = (reports_dir / name for name in REQUIRED_REPORT_FILENAMES)
     return [
         IntegrityCheck(),
@@ -52,14 +53,17 @@ def _build_checks(reports_dir: Path, posters_dir: Path) -> list:
         TmdbMappingCheck(unmatched_csv),
         MetadataCompletenessCheck(progress_csv),
         PosterAssetCheck(posters_dir),
+        PlaceholderPosterCheck(placeholder_path),
         DataSanityCheck(),
     ]
 
 
-def validate_dataset(db_path: Path, posters_dir: Path, reports_dir: Path) -> ValidationReport:
+def validate_dataset(
+    db_path: Path, posters_dir: Path, reports_dir: Path, placeholder_path: Path
+) -> ValidationReport:
     connection = get_connection(str(db_path))
     try:
-        validator = DatasetValidator(connection, _build_checks(reports_dir, posters_dir))
+        validator = DatasetValidator(connection, _build_checks(reports_dir, posters_dir, placeholder_path))
         report = validator.run()
     finally:
         connection.close()
@@ -70,9 +74,14 @@ def validate_dataset(db_path: Path, posters_dir: Path, reports_dir: Path) -> Val
 
 
 def package_dataset(
-    db_path: Path, posters_dir: Path, reports_dir: Path, manifest_path: Path, archive_path: Path
+    db_path: Path,
+    posters_dir: Path,
+    reports_dir: Path,
+    placeholder_path: Path,
+    manifest_path: Path,
+    archive_path: Path,
 ) -> ValidationReport:
-    report = validate_dataset(db_path, posters_dir, reports_dir)
+    report = validate_dataset(db_path, posters_dir, reports_dir, placeholder_path)
     if not report.all_passed:
         print("Validation failed; not packaging. Fix the failing checks above first.")
         return report
@@ -123,14 +132,15 @@ def main() -> None:
     db_path = data_dir / "movies.db"
     posters_dir = assets_dir / "posters"
     reports_dir = data_dir / "reports"
+    placeholder_path = resolve_placeholder_poster_path()
     manifest_path = data_dir / "manifest.json"
     archive_path = data_dir / "dist" / f"moviematch-data-{DATASET_VERSION}.zip"
 
     if args.command == "validate":
-        report = validate_dataset(db_path, posters_dir, reports_dir)
+        report = validate_dataset(db_path, posters_dir, reports_dir, placeholder_path)
         sys.exit(0 if report.all_passed else 1)
     elif args.command == "package":
-        report = package_dataset(db_path, posters_dir, reports_dir, manifest_path, archive_path)
+        report = package_dataset(db_path, posters_dir, reports_dir, placeholder_path, manifest_path, archive_path)
         sys.exit(0 if report.all_passed else 1)
     else:
         ok = verify_package(db_path, posters_dir, manifest_path)

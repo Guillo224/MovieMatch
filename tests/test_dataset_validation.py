@@ -11,6 +11,7 @@ from src.validation.checks import (
     DataSanityCheck,
     IntegrityCheck,
     MetadataCompletenessCheck,
+    PlaceholderPosterCheck,
     PosterAssetCheck,
     RowCountCheck,
     TmdbMappingCheck,
@@ -204,6 +205,34 @@ def test_poster_asset_check_reports_orphans_without_failing(connection, posters_
 
     assert result.passed
     assert result.counts["orphan_files"] == 1
+
+
+# ---------- PlaceholderPosterCheck ----------
+
+
+def test_placeholder_poster_check_passes_when_file_exists_and_opens(connection, tmp_path):
+    placeholder_path = tmp_path / "placeholder_poster.jpg"
+    _write_valid_jpeg(placeholder_path)
+
+    result = PlaceholderPosterCheck(placeholder_path).run(connection)
+
+    assert result.passed
+
+
+def test_placeholder_poster_check_fails_when_file_is_missing(connection, tmp_path):
+    result = PlaceholderPosterCheck(tmp_path / "placeholder_poster.jpg").run(connection)
+
+    assert not result.passed
+    assert "not found" in result.details
+
+
+def test_placeholder_poster_check_fails_on_corrupt_file(connection, tmp_path):
+    placeholder_path = tmp_path / "placeholder_poster.jpg"
+    placeholder_path.write_bytes(b"not a real image")
+
+    result = PlaceholderPosterCheck(placeholder_path).run(connection)
+
+    assert not result.passed
 
 
 # ---------- DataSanityCheck ----------

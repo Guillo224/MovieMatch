@@ -180,6 +180,15 @@ class MetadataCompletenessCheck(ValidationCheck):
         return CheckResult(name="metadata_completeness", passed=passed, details=details, counts=counts)
 
 
+def _image_is_corrupt(path: Path) -> bool:
+    try:
+        with Image.open(path) as image:
+            image.verify()
+        return False
+    except (UnidentifiedImageError, OSError):
+        return True
+
+
 class PosterAssetCheck(ValidationCheck):
     """Every poster_path in the DB must exist and open as a valid image.
 
@@ -198,14 +207,6 @@ class PosterAssetCheck(ValidationCheck):
         ).fetchall()
         return [row[0] for row in rows]
 
-    def _is_corrupt(self, path: Path) -> bool:
-        try:
-            with Image.open(path) as image:
-                image.verify()
-            return False
-        except (UnidentifiedImageError, OSError):
-            return True
-
     def _classify(self, referenced: list[str]) -> tuple[list[str], list[str]]:
         missing = []
         corrupt = []
@@ -213,7 +214,7 @@ class PosterAssetCheck(ValidationCheck):
             path = Path(rel_path)
             if not path.exists():
                 missing.append(rel_path)
-            elif self._is_corrupt(path):
+            elif _image_is_corrupt(path):
                 corrupt.append(rel_path)
         return missing, corrupt
 
@@ -278,3 +279,35 @@ class DataSanityCheck(ValidationCheck):
         passed = bad_year == 0 and bad_rating == 0 and bad_rating_count == 0
         details = "All year/rating values are within expected ranges." if passed else f"Out-of-range values found: {counts}"
         return CheckResult(name="data_sanity", passed=passed, details=details, counts=counts)
+
+
+class PlaceholderPosterCheck(ValidationCheck):
+    """The local "no poster" image (FR-07) must exist and open as a valid
+    image. This is unrelated to any individual movie's poster_path - it's
+    the one shared fallback image the GUI shows instead of ever calling
+    TMDB at runtime. Whether/how the GUI actually displays it is out of
+    scope here (a separate GUI issue); this only confirms the file itself
+    is present and readable.
+    """
+
+    def __init__(self, placeholder_path: Path):
+        self._placeholder_path = Path(placeholder_path)
+
+    def run(self, connection: sqlite3.Connection) -> CheckResult:
+        if not self._placeholder_path.exists():
+            return CheckResult(
+                name="placeholder_poster",
+                passed=False,
+                details=f"Placeholder poster not found at {self._placeholder_path}.",
+            )
+        if _image_is_corrupt(self._placeholder_path):
+            return CheckResult(
+                name="placeholder_poster",
+                passed=False,
+                details=f"Placeholder poster at {self._placeholder_path} failed to open.",
+            )
+        return CheckResult(
+            name="placeholder_poster",
+            passed=True,
+            details=f"Placeholder poster exists and opens at {self._placeholder_path}.",
+        )

@@ -13,6 +13,7 @@ from pathlib import Path
 
 DEFAULT_DATA_DIR = "data"
 DEFAULT_ASSETS_DIR = "assets"
+PLACEHOLDER_POSTER_FILENAME = "placeholder_poster.jpg"
 
 
 def resolve_data_dir() -> Path:
@@ -21,3 +22,10 @@ def resolve_data_dir() -> Path:
 
 def resolve_assets_dir() -> Path:
     return Path(os.environ.get("MOVIEMATCH_ASSETS_DIR", DEFAULT_ASSETS_DIR))
+
+
+def resolve_placeholder_poster_path() -> Path:
+    """The local "no poster" image (FR-07): tracked in git directly under
+    assets/, not assets/posters/ (gitignored, TMDB-downloaded only) - so it's
+    always available without the dataset zip."""
+    return resolve_assets_dir() / PLACEHOLDER_POSTER_FILENAME
