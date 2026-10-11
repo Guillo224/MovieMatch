@@ -2,12 +2,13 @@
 # SQLite DB and a temporary poster folder, never data/movies.db or
 # assets/posters/.
 
+import sqlite3
 import zipfile
 
 import pytest
 
 from db.db_init import get_connection
-from src.validation.packaging import ManifestBuilder, create_distribution_archive
+from src.validation.packaging import ManifestBuilder, create_catalog_only_copy, create_distribution_archive
 
 
 @pytest.fixture
@@ -94,13 +95,72 @@ def test_verify_fails_when_manifest_file_is_missing(connection, db_path, posters
     assert not result.passed
 
 
-def test_create_distribution_archive_contains_db_and_posters(db_path, posters_dir, tmp_path):
+def test_create_distribution_archive_mirrors_project_root_layout(db_path, posters_dir, tmp_path):
+    # Arcnames must match the real project layout (data/movies.db,
+    # assets/posters/...) so the archive can be unzipped directly at the
+    # project root, with no manual moving of files afterward.
     archive_path = tmp_path / "dist" / "moviematch-data-ml-32m.zip"
 
-    create_distribution_archive(db_path, posters_dir, archive_path)
+    create_distribution_archive(db_path, posters_dir, [], archive_path)
 
     assert archive_path.exists()
     with zipfile.ZipFile(archive_path) as archive:
         names = archive.namelist()
-    assert "test_movies.db" in names
-    assert "posters/1.jpg" in names
+    assert "data/movies.db" in names
+    assert "assets/posters/1.jpg" in names
+
+
+def test_create_distribution_archive_bundles_report_files(db_path, posters_dir, tmp_path):
+    # Without these, a teammate's own "validate" run would see every known/
+    # accepted gap (unmatched titles, TMDB 404s) as an unexplained failure.
+    report_path = tmp_path / "unmatched_titles.csv"
+    report_path.write_text("movieId,title\n1,Some Movie\n", encoding="utf-8")
+    archive_path = tmp_path / "dist" / "moviematch-data-ml-32m.zip"
+
+    create_distribution_archive(db_path, posters_dir, [report_path], archive_path)
+
+    with zipfile.ZipFile(archive_path) as archive:
+        names = archive.namelist()
+    assert "data/reports/unmatched_titles.csv" in names
+
+
+def test_create_distribution_archive_skips_missing_report_files(db_path, posters_dir, tmp_path):
+    archive_path = tmp_path / "dist" / "moviematch-data-ml-32m.zip"
+
+    create_distribution_archive(db_path, posters_dir, [tmp_path / "does_not_exist.csv"], archive_path)
+
+    with zipfile.ZipFile(archive_path) as archive:
+        names = archive.namelist()
+    assert not any("does_not_exist" in name for name in names)
+
+
+def test_create_catalog_only_copy_strips_personal_data(db_path, tmp_path):
+    conn = get_connection(str(db_path))
+    conn.execute("INSERT INTO users (username, password_hash, password_salt) VALUES ('tester', 'h', 's')")
+    conn.commit()
+    conn.close()
+
+    dest_path = tmp_path / "catalog_only.db"
+    create_catalog_only_copy(db_path, dest_path)
+
+    check_conn = sqlite3.connect(dest_path)
+    try:
+        assert check_conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+        assert check_conn.execute("SELECT COUNT(*) FROM movies").fetchone()[0] == 1
+    finally:
+        check_conn.close()
+
+
+def test_create_catalog_only_copy_leaves_original_database_untouched(db_path, tmp_path):
+    conn = get_connection(str(db_path))
+    conn.execute("INSERT INTO users (username, password_hash, password_salt) VALUES ('tester', 'h', 's')")
+    conn.commit()
+    conn.close()
+
+    create_catalog_only_copy(db_path, tmp_path / "catalog_only.db")
+
+    check_conn = sqlite3.connect(db_path)
+    try:
+        assert check_conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 1
+    finally:
+        check_conn.close()

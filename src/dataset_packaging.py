@@ -32,19 +32,25 @@ from src.validation.checks import (
     TmdbMappingCheck,
 )
 from src.validation.config import resolve_assets_dir, resolve_data_dir
-from src.validation.packaging import ManifestBuilder, create_distribution_archive
+from src.validation.packaging import ManifestBuilder, create_catalog_only_copy, create_distribution_archive
 from src.validation.report import ValidationReport, render_console, write_json
 from src.validation.validator import DatasetValidator
 
 DATASET_VERSION = "ml-32m"
 
+# The two pipeline report files a teammate's own "validate" run needs to
+# tell known/accepted gaps apart from unexpected ones (see checks.py) - also
+# what gets bundled into the distribution archive alongside movies.db.
+REQUIRED_REPORT_FILENAMES = ("unmatched_titles.csv", "tmdb_enrichment_progress.csv")
+
 
 def _build_checks(reports_dir: Path, posters_dir: Path) -> list:
+    unmatched_csv, progress_csv = (reports_dir / name for name in REQUIRED_REPORT_FILENAMES)
     return [
         IntegrityCheck(),
         RowCountCheck(),
-        TmdbMappingCheck(reports_dir / "unmatched_titles.csv"),
-        MetadataCompletenessCheck(reports_dir / "tmdb_enrichment_progress.csv"),
+        TmdbMappingCheck(unmatched_csv),
+        MetadataCompletenessCheck(progress_csv),
         PosterAssetCheck(posters_dir),
         DataSanityCheck(),
     ]
@@ -71,15 +77,25 @@ def package_dataset(
         print("Validation failed; not packaging. Fix the failing checks above first.")
         return report
 
-    connection = get_connection(str(db_path))
+    # A developer's own data/movies.db may carry local test accounts
+    # (ratings, watchlist, users) from running the app manually - the
+    # distributed asset is only the shared catalog, so package from a
+    # stripped staging copy instead of the real working database.
+    staging_db_path = archive_path.parent / "movies.db"
+    create_catalog_only_copy(db_path, staging_db_path)
+
+    connection = get_connection(str(staging_db_path))
     try:
-        builder = ManifestBuilder(db_path, posters_dir, DATASET_VERSION)
+        builder = ManifestBuilder(staging_db_path, posters_dir, DATASET_VERSION)
         manifest = builder.build(connection)
     finally:
         connection.close()
-
+    manifest.movies_db_path = "data/movies.db"
+    manifest.posters_dir_path = "assets/posters"
     builder.write(manifest, manifest_path)
-    create_distribution_archive(db_path, posters_dir, archive_path)
+
+    report_files = [reports_dir / name for name in REQUIRED_REPORT_FILENAMES]
+    create_distribution_archive(staging_db_path, posters_dir, report_files, archive_path)
     print(f"Manifest written to {manifest_path}")
     print(f"Archive written to {archive_path}")
     return report

@@ -11,6 +11,7 @@ themselves.
 
 import hashlib
 import json
+import shutil
 import sqlite3
 import zipfile
 from dataclasses import asdict, dataclass
@@ -18,6 +19,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from src.validation.checks import CheckResult, DEFAULT_RATING_COUNT_THRESHOLD
+
+_PERSONAL_DATA_TABLES = ("ratings", "watchlist", "users")
 
 _HASH_CHUNK_SIZE = 1024 * 1024
 
@@ -146,19 +149,59 @@ class ManifestBuilder:
         return CheckResult(name="manifest_verification", passed=passed, details=details)
 
 
-def create_distribution_archive(db_path: Path, posters_dir: Path, output_path: Path) -> Path:
-    """Zips movies.db and every poster file into one archive for out-of-band
-    distribution (e.g. a shared-drive link) - this archive is gitignored,
-    only data/manifest.json is committed."""
+def create_catalog_only_copy(source_db_path: Path, dest_path: Path) -> None:
+    """Copies the SQLite file with personal data (accounts, ratings,
+    watchlist) stripped from the copy. The distributed asset is the shared
+    MovieLens/TMDB catalog - never whatever test accounts a developer's own
+    local database happens to have accumulated."""
+    source_db_path = Path(source_db_path)
+    dest_path = Path(dest_path)
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source_db_path, dest_path)
+
+    connection = sqlite3.connect(dest_path)
+    try:
+        for table in _PERSONAL_DATA_TABLES:
+            connection.execute(f"DELETE FROM {table}")
+        connection.commit()
+        connection.execute("VACUUM")
+    finally:
+        connection.close()
+
+
+def create_distribution_archive(
+    db_path: Path,
+    posters_dir: Path,
+    report_files: list[Path],
+    output_path: Path,
+    db_arcname: str = "data/movies.db",
+    posters_arcname_dir: str = "assets/posters",
+    reports_arcname_dir: str = "data/reports",
+) -> Path:
+    """Zips movies.db, every poster file, and the given report files into one
+    archive for out-of-band distribution (e.g. a shared-drive link) - this
+    archive is gitignored, only data/manifest.json is committed.
+
+    Arcnames default to the project's own layout (data/movies.db,
+    assets/posters/...) so the archive can be unzipped directly at the
+    project root. The report files (unmatched_titles.csv,
+    tmdb_enrichment_progress.csv) are what let a teammate run "validate", not
+    just "verify", on their own copy - without them every known/accepted
+    gap would look like a failure.
+    """
     db_path = Path(db_path)
     posters_dir = Path(posters_dir)
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     with zipfile.ZipFile(output_path, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.write(db_path, arcname=db_path.name)
+        archive.write(db_path, arcname=db_arcname)
         if posters_dir.is_dir():
             for poster_path in sorted(posters_dir.glob("*")):
                 if poster_path.is_file():
-                    archive.write(poster_path, arcname=f"posters/{poster_path.name}")
+                    archive.write(poster_path, arcname=f"{posters_arcname_dir}/{poster_path.name}")
+        for report_path in report_files:
+            report_path = Path(report_path)
+            if report_path.exists():
+                archive.write(report_path, arcname=f"{reports_arcname_dir}/{report_path.name}")
     return output_path
