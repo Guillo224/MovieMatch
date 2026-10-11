@@ -1,6 +1,6 @@
-# Movie Recommendation System
+# MovieMatch
 
-A desktop application that provides personalized movie recommendations based on user ratings, preferences, and movie metadata.
+A desktop movie recommendation system that provides personalized movie recommendations based on user ratings, preferences, and movie metadata.
 
 ## Team
 
