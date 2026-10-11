@@ -93,6 +93,18 @@ This is usually a corrupted partial download from an unstable connection, not a 
 pip install --force-reinstall --no-cache-dir <package>
 ```
 
+## Getting the dataset assets
+
+`data/movies.db` and `assets/posters/` are not stored in git (they're large binary files — see `.gitignore`). You'll receive a `moviematch-data-ml-32m.zip` archive from a teammate via shared drive.
+
+1. Unzip it **at the project root** — it already contains `data/movies.db`, `assets/posters/...`, and `data/reports/` (no manual moving of files needed).
+2. With the venv active, run:
+   ```bash
+   python -m src.dataset_packaging verify
+   ```
+   You should see `[PASS] manifest_verification: Local assets match the committed manifest.` If it fails, re-download the archive.
+3. Optionally, also run `python -m src.dataset_packaging validate` to see the full per-check breakdown (row counts, TMDB mapping, poster health, etc.) — the archive bundles the report files needed for this to work on your copy, not just the dev team's.
+
 ## Testing
 
 Automated tests are implemented using pytest.
