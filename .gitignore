@@ -15,9 +15,6 @@ env/
 .vscode/
 .idea/
 
-# Local dev instructions (personal, not shared with the team)
-dev-notes.local.md
-
 # OS
 .DS_Store
 Thumbs.db
