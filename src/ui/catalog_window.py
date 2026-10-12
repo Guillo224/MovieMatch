@@ -1,0 +1,134 @@
+"""
+catalog_window.py - Catalog screen (FR-03, issue #12).
+
+This window only shows data and reacts to clicks. Every search goes
+through CatalogService, so the window never touches SQL (it's the
+View + Controller part of MVC, and CatalogService talks to the Model).
+"""
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import (
+    QWidget,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QListWidget,
+    QListWidgetItem,
+    QHBoxLayout,
+    QVBoxLayout,
+)
+
+from src.services.catalog_service import CatalogService, PAGE_SIZE
+
+
+class CatalogWindow(QWidget):
+    def __init__(self, catalog_service: CatalogService):
+        super().__init__()
+
+        # Same idea as LoginWindow: the service comes in from main.py.
+        self._service = catalog_service
+        self._page = 1
+
+        self.setWindowTitle("MovieMatch - Catalog")
+        self.setMinimumSize(600, 500)
+
+        self._build_widgets()
+        self._build_layout()
+
+        # Show the first page of the catalog as soon as the window opens.
+        self._load_page()
+
+    # ---------- building the window ----------
+
+    def _build_widgets(self):
+        # Title search. Pressing Enter or the button runs the search.
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText("Search by title...")
+        self.search_input.returnPressed.connect(self._new_search)
+
+        self.search_button = QPushButton("Search")
+        self.search_button.clicked.connect(self._new_search)
+
+        # One row per movie.
+        self.results_list = QListWidget()
+
+        # Paging controls under the list.
+        self.previous_button = QPushButton("< Previous")
+        self.previous_button.clicked.connect(self._previous_page)
+
+        self.next_button = QPushButton("Next >")
+        self.next_button.clicked.connect(self._next_page)
+
+        self.page_label = QLabel()
+        self.status_label = QLabel()
+
+    def _build_layout(self):
+        search_row = QHBoxLayout()
+        search_row.addWidget(self.search_input)
+        search_row.addWidget(self.search_button)
+
+        paging_row = QHBoxLayout()
+        paging_row.addWidget(self.previous_button)
+        paging_row.addWidget(self.page_label)
+        paging_row.addWidget(self.next_button)
+
+        layout = QVBoxLayout()
+        layout.addWidget(QLabel("Movie Catalog"))
+        layout.addLayout(search_row)
+        layout.addWidget(self.results_list)
+        layout.addWidget(self.status_label)
+        layout.addLayout(paging_row)
+
+        self.setLayout(layout)
+
+    # ---------- reacting to the user ----------
+
+    def _new_search(self):
+        # A new search always starts again from the first page.
+        self._page = 1
+        self._load_page()
+
+    def _next_page(self):
+        self._page += 1
+        self._load_page()
+
+    def _previous_page(self):
+        if self._page > 1:
+            self._page -= 1
+            self._load_page()
+
+    # ---------- showing results ----------
+
+    def _load_page(self):
+        movies = self._service.search(
+            title=self.search_input.text(),
+            page=self._page,
+        )
+        self._show_movies(movies)
+
+    def _show_movies(self, movies):
+        self.results_list.clear()
+
+        for movie in movies:
+            item = QListWidgetItem(self._format_movie(movie))
+            # Keep the movie_id hidden inside the row. The detail view
+            # will use it later to ask the service for the full movie.
+            item.setData(Qt.ItemDataRole.UserRole, movie.movie_id)
+            self.results_list.addItem(item)
+
+        self.page_label.setText(f"Page {self._page}")
+        self.previous_button.setEnabled(self._page > 1)
+        # A full page means there might be more movies after it.
+        self.next_button.setEnabled(len(movies) == PAGE_SIZE)
+
+        if movies:
+            self.status_label.setText(f"{len(movies)} movies on this page")
+        else:
+            self.status_label.setText("No movies found.")
+
+    @staticmethod
+    def _format_movie(movie):
+        # Example: "Toy Story (1995)  ★ 3.9"
+        year = f" ({movie.release_year})" if movie.release_year else ""
+        rating = f"  ★ {movie.avg_rating:.1f}" if movie.avg_rating is not None else ""
+        return f"{movie.title}{year}{rating}"
