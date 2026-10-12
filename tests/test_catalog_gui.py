@@ -1,6 +1,6 @@
 # GUI tests for the Catalog and Movie detail windows (issue #12).
 # They check that the windows receive correctly structured Movie data
-# without anyone having to open the app and look at it.
+# and handle database errors, without anyone having to open the app.
 
 import os
 
@@ -17,6 +17,7 @@ QtWidgets = pytest.importorskip("PyQt6.QtWidgets")
 from PyQt6.QtCore import Qt
 
 from db.db_init import get_connection
+from src.database.errors import DatabaseConnectionError
 from src.database.movie_repository import MovieRepository
 from src.models.movie import Movie
 from src.services.catalog_service import CatalogService
@@ -46,6 +47,30 @@ def service(tmp_path):
         genres=["Adventure"]))
 
     return CatalogService(repository)
+
+
+@pytest.fixture
+def messages(monkeypatch):
+    # A real QMessageBox would wait for a click and freeze the test,
+    # so we swap it for a function that just writes down what was shown.
+    shown = []
+
+    def record(parent, title, text):
+        shown.append((title, text))
+
+    monkeypatch.setattr(QtWidgets.QMessageBox, "critical", record)
+    monkeypatch.setattr(QtWidgets.QMessageBox, "warning", record)
+    return shown
+
+
+class BrokenService:
+    # Stands in for CatalogService when the database can't be reached.
+    # The window can't tell the difference, thanks to dependency injection.
+    def get_genres(self):
+        raise DatabaseConnectionError("The database is not available right now.")
+
+    def search(self, **kwargs):
+        raise DatabaseConnectionError("The database is not available right now.")
 
 
 # ---------- catalog window ----------
@@ -95,3 +120,22 @@ def test_detail_window_handles_missing_cast_and_synopsis(app, service):
     assert detail.synopsis_label.text() == "No synopsis available."
 
     detail.close()
+
+
+# ---------- errors ----------
+
+def test_catalog_shows_errors_when_database_is_unavailable(app, messages):
+    window = CatalogWindow(BrokenService())
+
+    assert [title for title, _ in messages] == ["Could not load genres", "Could not load movies"]
+    assert window.genre_box.count() == 1  # only "All genres"
+    assert window.results_list.count() == 0
+    assert window.status_label.text() == "Could not load movies."
+
+
+def test_detail_window_warns_when_movie_does_not_exist(app, service, messages):
+    detail = MovieDetailWindow(service)
+    detail.show_movie(999)
+
+    assert messages == [("Movie not found", "Movie 999 was not found.")]
+    assert not detail.isVisible()

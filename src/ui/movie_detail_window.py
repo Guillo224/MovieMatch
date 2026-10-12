@@ -5,8 +5,9 @@ Opens when the user picks a movie in the Catalog. It asks CatalogService
 for the full Movie and only displays it, with no SQL or search logic.
 """
 
-from PyQt6.QtWidgets import QWidget, QLabel, QVBoxLayout
+from PyQt6.QtWidgets import QWidget, QLabel, QVBoxLayout, QMessageBox
 
+from src.database.errors import DatabaseError, RecordNotFoundError
 from src.models.movie import Movie
 from src.services.catalog_service import CatalogService
 
@@ -59,7 +60,17 @@ class MovieDetailWindow(QWidget):
     def show_movie(self, movie_id: int):
         # Connected to CatalogWindow.movie_selected. It gets only the id
         # and asks the service for the full, up-to-date Movie.
-        movie = self._service.get_movie_details(movie_id)
+        try:
+            movie = self._service.get_movie_details(movie_id)
+        # RecordNotFoundError is also a DatabaseError, so it has to come
+        # first or the general except below would catch it.
+        except RecordNotFoundError as error:
+            QMessageBox.warning(self, "Movie not found", str(error))
+            return
+        except DatabaseError as error:
+            QMessageBox.critical(self, "Could not load the movie", str(error))
+            return
+
         self._fill(movie)
 
         self.show()

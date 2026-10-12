@@ -17,8 +17,10 @@ from PyQt6.QtWidgets import (
     QListWidgetItem,
     QHBoxLayout,
     QVBoxLayout,
+    QMessageBox,
 )
 
+from src.database.errors import DatabaseError
 from src.services.catalog_service import CatalogService, PAGE_SIZE
 
 # First option of the genre box. It's only display text, so it lives in
@@ -61,7 +63,7 @@ class CatalogWindow(QWidget):
         # Genre filter. The list of genres comes from the database.
         self.genre_box = QComboBox()
         self.genre_box.addItem(ALL_GENRES)
-        self.genre_box.addItems(self._service.get_genres())
+        self.genre_box.addItems(self._load_genres())
         # Picking a genre runs the search right away, no button needed.
         self.genre_box.currentIndexChanged.connect(self._new_search)
 
@@ -99,6 +101,15 @@ class CatalogWindow(QWidget):
 
         self.setLayout(layout)
 
+    def _load_genres(self):
+        # If the genres can't be read, the window still opens with only
+        # "All genres" instead of crashing.
+        try:
+            return self._service.get_genres()
+        except DatabaseError as error:
+            self._show_error("Could not load genres", error)
+            return []
+
     # ---------- reacting to the user ----------
 
     def _new_search(self):
@@ -123,11 +134,19 @@ class CatalogWindow(QWidget):
     # ---------- showing results ----------
 
     def _load_page(self):
-        movies = self._service.search(
-            title=self.search_input.text(),
-            genre=self._selected_genre(),
-            page=self._page,
-        )
+        try:
+            movies = self._service.search(
+                title=self.search_input.text(),
+                genre=self._selected_genre(),
+                page=self._page,
+            )
+        except DatabaseError as error:
+            # Leave the window usable with an empty list and a clear message.
+            self._show_error("Could not load movies", error)
+            self._show_movies([])
+            self.status_label.setText("Could not load movies.")
+            return
+
         self._show_movies(movies)
 
     def _selected_genre(self):
@@ -161,3 +180,10 @@ class CatalogWindow(QWidget):
         year = f" ({movie.release_year})" if movie.release_year else ""
         rating = f"  ★ {movie.avg_rating:.1f}" if movie.avg_rating is not None else ""
         return f"{movie.title}{year}{rating}"
+
+    # ---------- errors ----------
+
+    def _show_error(self, title, error):
+        # The only place this window shows errors. The messages already
+        # come written for the user from errors.py (issue #9).
+        QMessageBox.critical(self, title, str(error))
