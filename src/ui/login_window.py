@@ -13,6 +13,7 @@ from PyQt6.QtCore import pyqtSignal
 
 class LoginWindow(QWidget):
     open_register = pyqtSignal()
+    login_successful = pyqtSignal(object)
 
     def __init__(self, auth_service: AuthService):
         super().__init__()
@@ -54,7 +55,6 @@ class LoginWindow(QWidget):
         layout.addWidget(self.username_input)
         layout.addWidget(self.password_input)
         layout.addWidget(self.login_button)
-        layout.addWidget(self.login_button)
         layout.addWidget(self.register_button)
 
         self.setLayout(layout)
@@ -77,6 +77,7 @@ class LoginWindow(QWidget):
 
             self.username_input.clear()
             self.password_input.clear()
+            self.login_successful.emit(user)
 
         except ValueError as error:
             QMessageBox.warning(
