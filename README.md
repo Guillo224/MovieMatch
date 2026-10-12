@@ -1,6 +1,6 @@
-# Movie Recommendation System
+# MovieMatch
 
-A desktop application that provides personalized movie recommendations based on user ratings, preferences, and movie metadata.
+A desktop movie recommendation system that provides personalized movie recommendations based on user ratings, preferences, and movie metadata.
 
 ## Team
 
@@ -57,11 +57,17 @@ pip install -r requirements.txt
 
 The required packages are listed in `requirements.txt`.
 
-### 4. Download the MovieLens dataset
+### 4. Get the dataset assets
 
-Download the **ml-32m** dataset from [grouplens.org/datasets/movielens/32m](https://grouplens.org/datasets/movielens/32m/) and extract it into `data/ml-32m/`.
+`data/movies.db` and `assets/posters/` are not stored in git (they're large binary files — see `.gitignore`). You'll receive a `moviematch-data-ml-32m.zip` archive from a teammate via shared drive.
 
-> **Warning:** the zip often double-nests into `data/ml-32m/ml-32m/`. After extracting, make sure `movies.csv`, `ratings.csv`, `links.csv`, and `tags.csv` end up directly inside `data/ml-32m/` — not in a nested `ml-32m/ml-32m/` subfolder — or the app won't find them.
+1. Unzip it **at the project root** — it already contains `data/movies.db`, `assets/posters/...`, and `data/reports/` (no manual moving of files needed).
+2. With the venv active, run:
+   ```bash
+   python -m src.dataset_packaging verify
+   ```
+   You should see `[PASS] manifest_verification: Local assets match the committed manifest.` If it fails, re-download the archive.
+3. Optionally, also run `python -m src.dataset_packaging validate` to see the full per-check breakdown (row counts, TMDB mapping, poster health, etc.) — the archive bundles the report files needed for this to work on your copy, not just the dev team's.
 
 ### 5. Run the application
 
@@ -93,6 +99,16 @@ This is usually a corrupted partial download from an unstable connection, not a 
 pip install --force-reinstall --no-cache-dir <package>
 ```
 
+### Regenerating the dataset (maintainers only)
+
+Most contributors don't need this — see "4. Get the dataset assets" above instead. This is only for rebuilding `data/movies.db` and `assets/posters/` from scratch (e.g. after a change to the MovieLens/TMDB pipeline); it is not required to run the app.
+
+Regenerating also requires a TMDB API read access token. Copy `.env.example` to `.env` at the project root and fill in `TMDB_READ_TOKEN` with your own token. `.env` is gitignored and must never be committed. This token is only used by the one-time regeneration scripts — the app itself never calls TMDB at runtime.
+
+Download the **ml-32m** dataset from [grouplens.org/datasets/movielens/32m](https://grouplens.org/datasets/movielens/32m/) and extract it into `data/ml-32m/`.
+
+> **Warning:** the zip often double-nests into `data/ml-32m/ml-32m/`. After extracting, make sure `movies.csv`, `ratings.csv`, `links.csv`, and `tags.csv` end up directly inside `data/ml-32m/` — not in a nested `ml-32m/ml-32m/` subfolder — or the app won't find them.
+
 ## Testing
 
 Automated tests are implemented using pytest.
@@ -114,34 +130,6 @@ The current authentication tests verify functionality including:
 - Incorrect password rejection
 - Unknown user rejection
 
-## Project Structure
-
-```text
-coen3410-project/
-├── docs/
-│   ├── architecture.md
-│   ├── requirements.md
-│   └── test-plan.md
-├── src/
-│   ├── database/
-│   │   └── user_repository.py
-│   ├── models/
-│   │   └── user.py
-│   ├── services/
-│   │   └── auth_service.py
-│   ├── ui/
-│   │   ├── login_window.py
-│   │   └── register_window.py
-│   └── main.py
-├── tests/
-│   ├── test_auth_service.py
-│   └── test_user_repository.py
-├── .gitignore
-├── .gitlab-ci.yml
-├── README.md
-└── requirements.txt
-```
-
 ## Current Implementation Status
 
 The project is under active development.
@@ -149,3 +137,11 @@ The project is under active development.
 Currently implemented functionality includes user registration and login, password hashing and salting, SQLite user persistence, authentication validation, exception handling, and PyQt6 navigation between the login and registration interfaces.
 
 Movie catalog, rating, watchlist, and recommendation functionality will be integrated as development continues.
+
+## Data Sources and Acknowledgments
+
+This project uses the [MovieLens ml-32m](https://grouplens.org/datasets/movielens/32m/) dataset, provided by GroupLens Research. Please cite:
+
+> F. Maxwell Harper and Joseph A. Konstan. 2015. The MovieLens Datasets: History and Context. ACM Transactions on Interactive Intelligent Systems (TiiS) 5, 4: 19:1–19:19.
+
+This product uses the TMDB API but is not endorsed or certified by [TMDB](https://www.themoviedb.org/).

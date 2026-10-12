@@ -3,3 +3,4 @@ pandas
 Pillow
 pytest
 bcrypt
+requests

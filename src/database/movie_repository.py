@@ -17,7 +17,7 @@ from src.models.movie import Movie
 # The watchlist repository reuses this too.
 MOVIE_SELECT = """
     SELECT m.movie_id, m.tmdb_id, m.title, m.release_year, m.synopsis,
-           m.poster_path, m.avg_rating, m.rating_count,
+           m.cast_names, m.poster_path, m.avg_rating, m.rating_count,
            (SELECT GROUP_CONCAT(g.name, '|')
               FROM movie_genres mg
               JOIN genres g ON g.genre_id = mg.genre_id
@@ -29,6 +29,8 @@ MOVIE_SELECT = """
 def row_to_movie(row):
     # Split "Comedy|Drama" back into a list. Sorted so the order is always the same.
     genres = sorted(row["genres"].split("|")) if row["genres"] else []
+    # cast_names keeps TMDB's billing order, so it is split but not sorted.
+    cast_names = row["cast_names"].split("|") if row["cast_names"] else []
     return Movie(
         movie_id=row["movie_id"],
         title=row["title"],
@@ -39,6 +41,7 @@ def row_to_movie(row):
         avg_rating=row["avg_rating"],
         rating_count=row["rating_count"],
         genres=genres,
+        cast_names=cast_names,
     )
 
 
@@ -115,6 +118,49 @@ class MovieRepository:
                 (min_ratings, limit),
             ).fetchall()
         return [row_to_movie(row) for row in rows]
+    
+    # Function added for issue #6
+    
+    def search_movies(self, title=None, genre=None, limit=50, offset=0):
+        # Main query for the Catalog screen (FR-03, issue #6).
+        # - No filters: browse the whole catalog one page at a time.
+        # - title and/or genre: only movies that match every filter given.
+        # Same order as the other queries: most rated first, then by title.
+        # The GUI asks for the next page with offset (page 2 = offset 50).
+        
+        if limit < 1 or offset < 0:
+            raise ValueError("limit must be at least 1 and offset can't be negative.")
+
+        conditions = []
+        params = []
+
+        # A blank search box means "no title filter", not "no results",
+        # so the Catalog screen can show everything before the user types.
+        if title and title.strip():
+            conditions.append("m.title LIKE ? ESCAPE '\\'")
+            params.append(f"%{_escape_like(title.strip())}%")
+
+        if genre:
+            conditions.append(
+                """EXISTS (SELECT 1
+                             FROM movie_genres mg
+                             JOIN genres g ON g.genre_id = mg.genre_id
+                            WHERE mg.movie_id = m.movie_id
+                              AND g.name = ? COLLATE NOCASE)"""
+            )
+            params.append(genre)
+
+        # Only our own fixed SQL pieces are joined into the query.
+        # Whatever the user typed always goes in through ? placeholders.
+        query = MOVIE_SELECT
+        if conditions:
+            query += " WHERE " + " AND ".join(conditions)
+        query += " ORDER BY m.rating_count DESC, m.title LIMIT ? OFFSET ?"
+        params.extend([limit, offset])
+
+        with self.database.transaction() as connection:
+            rows = connection.execute(query, params).fetchall()
+        return [row_to_movie(row) for row in rows]
 
     def get_all_genres(self):
         with self.database.transaction() as connection:
@@ -136,13 +182,14 @@ class MovieRepository:
             connection.execute(
                 """
                 INSERT INTO movies (movie_id, tmdb_id, title, release_year, synopsis,
-                                    poster_path, avg_rating, rating_count)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                                    cast_names, poster_path, avg_rating, rating_count)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (movie_id) DO UPDATE SET
                     tmdb_id      = excluded.tmdb_id,
                     title        = excluded.title,
                     release_year = excluded.release_year,
                     synopsis     = excluded.synopsis,
+                    cast_names   = excluded.cast_names,
                     poster_path  = excluded.poster_path,
                     avg_rating   = excluded.avg_rating,
                     rating_count = excluded.rating_count
@@ -153,6 +200,7 @@ class MovieRepository:
                     movie.title,
                     movie.release_year,
                     movie.synopsis,
+                    "|".join(movie.cast_names) if movie.cast_names else None,
                     movie.poster_path,
                     movie.avg_rating,
                     movie.rating_count,
