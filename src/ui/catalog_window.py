@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QComboBox,
     QListWidget,
     QListWidgetItem,
     QHBoxLayout,
@@ -19,6 +20,10 @@ from PyQt6.QtWidgets import (
 )
 
 from src.services.catalog_service import CatalogService, PAGE_SIZE
+
+# First option of the genre box. It's only display text, so it lives in
+# the window and never reaches the service.
+ALL_GENRES = "All genres"
 
 
 class CatalogWindow(QWidget):
@@ -49,6 +54,13 @@ class CatalogWindow(QWidget):
         self.search_button = QPushButton("Search")
         self.search_button.clicked.connect(self._new_search)
 
+        # Genre filter. The list of genres comes from the database.
+        self.genre_box = QComboBox()
+        self.genre_box.addItem(ALL_GENRES)
+        self.genre_box.addItems(self._service.get_genres())
+        # Picking a genre runs the search right away, no button needed.
+        self.genre_box.currentIndexChanged.connect(self._new_search)
+
         # One row per movie.
         self.results_list = QListWidget()
 
@@ -65,6 +77,7 @@ class CatalogWindow(QWidget):
     def _build_layout(self):
         search_row = QHBoxLayout()
         search_row.addWidget(self.search_input)
+        search_row.addWidget(self.genre_box)
         search_row.addWidget(self.search_button)
 
         paging_row = QHBoxLayout()
@@ -102,9 +115,15 @@ class CatalogWindow(QWidget):
     def _load_page(self):
         movies = self._service.search(
             title=self.search_input.text(),
+            genre=self._selected_genre(),
             page=self._page,
         )
         self._show_movies(movies)
+
+    def _selected_genre(self):
+        # "All genres" means no filter, so the service gets None.
+        genre = self.genre_box.currentText()
+        return None if genre == ALL_GENRES else genre
 
     def _show_movies(self, movies):
         self.results_list.clear()
