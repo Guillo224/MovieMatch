@@ -162,4 +162,3 @@ def test_deleted_user_cannot_login(tmp_path):
             "deleteuser",
             "password123",
         )
-        
