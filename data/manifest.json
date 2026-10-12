@@ -1,0 +1,19 @@
+{
+  "dataset_version": "ml-32m",
+  "generated_at": "2026-10-11T21:25:02.804797+00:00",
+  "movies_db_path": "data/movies.db",
+  "movies_db_size_bytes": 16560128,
+  "catalog_content_sha256": "d4c31571e1d69bb23ca1e7944294983e884e6127c5956746ac1780a2d801da53",
+  "posters_dir_path": "assets/posters",
+  "poster_count": 15855,
+  "posters_total_size_bytes": 310249003,
+  "posters_combined_sha256": "745b2a1d1dbbf797461de1b099ff2f0e4ad169172fc0d1cec952a9f9292448b2",
+  "counts": {
+    "movies": 87585,
+    "genres": 20,
+    "eligible_movies": 16034,
+    "eligible_with_tmdb_id": 16020,
+    "eligible_with_synopsis": 15858,
+    "eligible_with_poster": 15855
+  }
+}
