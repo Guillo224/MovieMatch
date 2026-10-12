@@ -15,9 +15,6 @@ env/
 .vscode/
 .idea/
 
-# Local dev instructions (personal, not shared with the team)
-dev-notes.local.md
-
 # OS
 .DS_Store
 Thumbs.db
@@ -28,7 +25,9 @@ Thumbs.db
 htmlcov/
 
 # Data (MovieLens dataset and generated databases)
-data/
+# data/* (not data/) so the manifest below can be un-ignored - see issue #11.
+data/*
+!data/manifest.json
 
 # TMDB posters (too large for git; packaging is issue #11)
 assets/posters/

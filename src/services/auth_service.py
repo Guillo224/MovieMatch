@@ -1,5 +1,5 @@
-import hashlib
-import os
+
+import bcrypt
 
 from src.database.user_repository import UserRepository
 
@@ -8,21 +8,20 @@ class AuthService:
     def __init__(self, user_repository: UserRepository):
         self.user_repository = user_repository
 
-    def _hash_password(self, password: str, salt: bytes | None = None):
-        if salt is None:
-            salt = os.urandom(16)
-
-        password_hash = hashlib.pbkdf2_hmac(
-            "sha256",
+    def _hash_password(self, password: str) -> str:
+        password_hash = bcrypt.hashpw(
             password.encode("utf-8"),
-            salt,
-            100_000,
+            bcrypt.gensalt(rounds=12),
         )
-        
-        return password_hash.hex(), salt.hex()     
-   
+        return password_hash.decode("utf-8")
+
+    def _verify_password(self, password: str, password_hash: str) -> bool:
+        return bcrypt.checkpw(
+            password.encode("utf-8"),
+            password_hash.encode("utf-8"),
+        )
+
     def register_user(self, username: str, password: str):
-        # checks 
         username = username.strip()
 
         if not username:
@@ -34,26 +33,19 @@ class AuthService:
         if len(password) < 8:
             raise ValueError("Password must be at least 8 characters long.")
 
-        password_hash, password_salt = self._hash_password(password)
-
-        return self.user_repository.create_user(
-            username,
-            password_hash,
-            password_salt,
-        )
-        
         existing_user = self.user_repository.get_user_by_username(username)
 
         if existing_user is not None:
             raise ValueError("Username already exists.")
 
-        password_hash, password_salt = self._hash_password(password)
+        password_hash = self._hash_password(password)
 
         return self.user_repository.create_user(
             username,
             password_hash,
-            password_salt,
+            "",  # bcrypt includes its salt in the hash
         )
+
     def login_user(self, username: str, password: str):
         try:
             username = username.strip()
@@ -66,16 +58,7 @@ class AuthService:
             if user is None:
                 raise ValueError("Invalid username or password.")
 
-            stored_salt = bytes.fromhex(user.password_salt)
-
-            password_hash = hashlib.pbkdf2_hmac(
-                "sha256",
-                password.encode("utf-8"),
-                stored_salt,
-                100_000,
-            ).hex()
-
-            if password_hash != user.password_hash:
+            if not self._verify_password(password, user.password_hash):
                 raise ValueError("Invalid username or password.")
 
             return user
@@ -85,3 +68,29 @@ class AuthService:
 
         except Exception as error:
             raise RuntimeError("Unable to complete login.") from error
+
+    def delete_account(self, user_id: int, password: str):
+        try:
+            user = self.user_repository.get_user_by_id(user_id)
+
+            if user is None:
+                raise ValueError("User account does not exist.")
+
+            if not password:
+                raise ValueError("Password is required.")
+
+            if not self._verify_password(password, user.password_hash):
+                raise ValueError("Incorrect password.")
+
+            deleted = self.user_repository.delete_user(user_id)
+
+            if not deleted:
+                raise ValueError("Unable to delete account.")
+
+            return True
+
+        except ValueError:
+            raise
+
+        except Exception as error:
+            raise RuntimeError("Unable to delete account.") from error
