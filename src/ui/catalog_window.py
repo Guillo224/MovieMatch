@@ -6,7 +6,7 @@ through CatalogService, so the window never touches SQL (it's the
 View + Controller part of MVC, and CatalogService talks to the Model).
 """
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QWidget,
     QLabel,
@@ -27,6 +27,10 @@ ALL_GENRES = "All genres"
 
 
 class CatalogWindow(QWidget):
+    # Sent with the movie_id when the user opens a movie. The window
+    # doesn't know who listens; main.py connects it to the detail view.
+    movie_selected = pyqtSignal(int)
+
     def __init__(self, catalog_service: CatalogService):
         super().__init__()
 
@@ -61,8 +65,9 @@ class CatalogWindow(QWidget):
         # Picking a genre runs the search right away, no button needed.
         self.genre_box.currentIndexChanged.connect(self._new_search)
 
-        # One row per movie.
+        # One row per movie. Double-click (or Enter) opens the movie.
         self.results_list = QListWidget()
+        self.results_list.itemActivated.connect(self._open_selected)
 
         # Paging controls under the list.
         self.previous_button = QPushButton("< Previous")
@@ -110,6 +115,11 @@ class CatalogWindow(QWidget):
             self._page -= 1
             self._load_page()
 
+    def _open_selected(self, item):
+        # Read the movie_id we hid in the row and let the listeners know.
+        movie_id = item.data(Qt.ItemDataRole.UserRole)
+        self.movie_selected.emit(movie_id)
+
     # ---------- showing results ----------
 
     def _load_page(self):
@@ -130,8 +140,8 @@ class CatalogWindow(QWidget):
 
         for movie in movies:
             item = QListWidgetItem(self._format_movie(movie))
-            # Keep the movie_id hidden inside the row. The detail view
-            # will use it later to ask the service for the full movie.
+            # Keep the movie_id hidden inside the row, so opening a movie
+            # doesn't depend on searching by its title again.
             item.setData(Qt.ItemDataRole.UserRole, movie.movie_id)
             self.results_list.addItem(item)
 
