@@ -37,3 +37,4 @@ assets/posters/
 *.db
 *.sqlite
 *.sqlite3
+.venv/
