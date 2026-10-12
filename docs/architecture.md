@@ -17,11 +17,15 @@ The current application follows a layered architecture:
 
 2. **Service Layer (`src/services/`)**
    - Contains application and authentication logic.
-   - `AuthService` handles user registration, login validation, and password hashing.
+   - `AuthService` handles user registration, login authentication,
+     password hashing and verification, and account deletion.
+   - Uses bcrypt with a work factor of 12 to securely hash passwords.
+   - Validates user input and verifies credentials before account deletion.
 
 3. **Repository Layer (`src/database/`)**
    - Handles communication with the SQLite database.
-   - `UserRepository` creates and retrieves user records.
+   - `UserRepository` creates, retrieves, updates, and deletes user records.
+   - Database operations are managed through the shared `Database` class.
 
 4. **Model Layer (`src/models/`)**
    - Defines application data objects.
@@ -39,54 +43,92 @@ The recommendation engine architecture will be documented as the recommendation 
 
 ## User Interface
 
-The graphical user interface is implemented using PyQt6.
+The current authentication and account-management interface contains:
 
-The current authentication interface contains:
+- `LoginWindow` — allows existing users to authenticate using their
+  username and password.
+- `RegisterWindow` — allows new users to create an account using a
+  username, password, and password confirmation.
+- `AccountWindow` — allows authenticated users to log out or permanently
+  delete their accounts after password verification.
+- `main.py` — coordinates navigation between the login, registration,
+  and account-management windows using PyQt signals.
 
-- `LoginWindow` — allows an existing user to enter a username and password.
-- `RegisterWindow` — allows a new user to create an account using a username, password, and password confirmation.
-- Navigation between the login and registration windows is implemented using PyQt signals.
+After successful authentication, `LoginWindow` emits a signal containing
+the authenticated `User` object. The application then opens
+`AccountWindow` for that user.
 
-User-facing validation and application errors are displayed through PyQt message dialogs.
+Account deletion requires the user to re-enter their password and
+confirm the operation through a PyQt message dialog.
 
-The UI communicates with `AuthService` rather than performing authentication or database operations directly.
+User-facing validation and application errors are displayed through
+PyQt message dialogs.
+
+The UI communicates with `AuthService` rather than performing
+authentication or database operations directly.
 
 ## Database
 
-SQLite is used for local application data storage.
+- `password_hash` — bcrypt password hash containing the algorithm
+  identifier, cost factor, salt, and hashed password.
+- `password_salt` — retained for compatibility with the shared database
+  schema. For bcrypt-generated hashes, this field is stored as an
+  empty string because bcrypt includes its salt within the hash.
 
-The user-management system currently defines a `users` table containing:
+Passwords are never intentionally stored as plaintext.
 
-- `user_id` — integer primary key generated automatically.
-- `username` — unique username used for authentication.
-- `password_hash` — cryptographic representation of the user's password.
-- `password_salt` — randomly generated salt used during password hashing.
+`AuthService` uses bcrypt with a work factor of 12 for password hashing.
+Each password receives a randomly generated salt through bcrypt.
 
-Passwords are never intentionally stored as plaintext. `AuthService` uses PBKDF2-HMAC-SHA256 with a randomly generated salt before user credentials are passed to the repository for storage.
+During authentication, bcrypt verifies the entered password against
+the stored hash without requiring a separately stored salt.
 
-SQLite database files are generated locally at runtime and excluded from version control through `.gitignore`.
+SQLite database files are generated locally at runtime and excluded
+from version control through `.gitignore`.
 
 ## Data Flow
+
 
 ### User Registration
 
 1. The user enters a username and password in `RegisterWindow`.
 2. The interface verifies that the password confirmation matches.
-3. `AuthService` validates the provided username and password.
-4. A random salt is generated.
-5. The password is hashed using PBKDF2-HMAC-SHA256.
-6. `UserRepository` inserts the username, password hash, and salt into SQLite.
-7. The interface displays either a success message or an appropriate error message.
+3. `AuthService` validates the username and password.
+4. The service checks whether the username already exists.
+5. bcrypt generates a random salt and hashes the password using a cost factor of 12.
+6. `UserRepository` stores the username and bcrypt hash in SQLite.
+7. The `password_salt` field is stored as an empty string for schema compatibility.
+8. The interface displays a success message or an appropriate error.
 
 ### User Login
 
 1. The user enters credentials in `LoginWindow`.
 2. `AuthService` retrieves the corresponding user through `UserRepository`.
-3. The stored password salt is retrieved.
-4. The entered password is hashed using the stored salt.
-5. The generated hash is compared with the stored password hash.
-6. Successful authentication returns the corresponding `User` object.
-7. Invalid credentials produce an error that is handled by the user interface.
+3. bcrypt verifies the entered password against the stored hash.
+4. Successful authentication returns the corresponding `User` object.
+5. `LoginWindow` emits `login_successful(user)`.
+6. `main.py` opens `AccountWindow` for the authenticated user.
+7. Invalid credentials produce an error handled by the interface.
+
+### Account Deletion
+
+1. The authenticated user opens the account-management interface.
+2. The user enters their password and selects "Delete Account".
+3. A confirmation dialog warns that deletion is permanent.
+4. If the user confirms, `AccountWindow` calls `AuthService.delete_account()`.
+5. `AuthService` retrieves the user and verifies the password using bcrypt.
+6. `UserRepository` deletes the corresponding user record from SQLite.
+7. Associated records are removed according to the database's cascading deletion constraints.
+8. The interface displays a success message and emits `account_deleted`.
+9. `main.py` returns the application to `LoginWindow`.
+
+### User Logout
+
+1. The authenticated user selects "Log Out" in `AccountWindow`.
+2. The window emits `logout_requested`.
+3. `main.py` closes the account-management window and returns to `LoginWindow`.
+4. The user must authenticate again to access the account-management interface.
+
 
 ### Exception Handling
 
