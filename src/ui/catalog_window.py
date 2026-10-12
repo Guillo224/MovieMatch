@@ -1,3 +1,4 @@
+from pathlib import Path
 
 from PyQt6.QtWidgets import (
     QWidget,
@@ -14,12 +15,16 @@ from PyQt6.QtWidgets import (
 from src.database.movie_repository import MovieRepository
 from src.ui.movie_card import MovieCard
 
-
 class CatalogWindow(QWidget):
-    def __init__(self, movie_repository: MovieRepository):
+    def __init__(
+        self,
+        movie_repository: MovieRepository,
+        dataset_root: str | Path = ".",
+    ):
         super().__init__()
 
         self.movie_repository = movie_repository
+        self.dataset_root = Path(dataset_root)
 
         self.page_size = 50
         self.current_page = 0
@@ -36,6 +41,7 @@ class CatalogWindow(QWidget):
         self.search_input.setPlaceholderText(
             "Search movies by title..."
         )
+        self.search_input.textChanged.connect(self.on_search_text_changed)
 
         self.genre_filter = QComboBox()
         self.genre_filter.addItem("All Genres", None)
@@ -138,7 +144,11 @@ class CatalogWindow(QWidget):
                 return
 
             for movie in movies:
-                self.results_layout.addWidget(MovieCard(movie))
+                card = MovieCard(
+                    movie,
+                    dataset_root=self.dataset_root,
+                )
+                self.results_layout.addWidget(card)
 
             self.results_layout.addStretch()
 
@@ -168,6 +178,11 @@ class CatalogWindow(QWidget):
     def new_search(self, _index=None):
         self.current_page = 0
         self.search_movies()
+
+    def on_search_text_changed(self, text):
+        """Refresh the catalog when the search field is cleared."""
+        if not text.strip():
+            self.new_search()
 
 
     def next_page(self):

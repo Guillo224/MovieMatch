@@ -1,11 +1,14 @@
-
 import pytest
 
+from pathlib import Path
+
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QImage
 from PyQt6.QtWidgets import QApplication, QLabel
 
 from src.models.movie import Movie
 from src.ui.catalog_window import CatalogWindow
+from src.ui.movie_card import MovieCard
 
 
 @pytest.fixture(scope="module")
@@ -159,3 +162,47 @@ def test_new_search_resets_pagination(catalog):
     assert catalog.current_page == 0
     assert catalog.page_label.text() == "Page 1"
     assert catalog.status_label.text() == "Showing 1 movie(s)."
+
+def test_clearing_search_restores_catalog(catalog):
+    # Search for a specific movie.
+    catalog.search_input.setText("Matrix")
+    catalog.search_button.click()
+
+    assert catalog.status_label.text() == "Showing 1 movie(s)."
+
+    # Clear the search without pressing Enter or Search.
+    catalog.search_input.clear()
+
+    # The full catalog should automatically reappear.
+    assert catalog.status_label.text() == "Showing 2 movie(s)."
+    assert catalog.current_page == 0
+    assert catalog.results_layout.count() == 3
+
+def test_movie_card_loads_poster_from_dataset_root(app, tmp_path):
+    # Create a temporary poster directory.
+    poster_directory = tmp_path / "assets" / "posters"
+    poster_directory.mkdir(parents=True)
+
+    # Create a small image for testing.
+    poster_file = poster_directory / "1.png"
+
+    image = QImage(20, 30, QImage.Format.Format_RGB32)
+    image.fill(Qt.GlobalColor.blue)
+
+    assert image.save(str(poster_file))
+
+    # Create a movie referencing the relative poster path.
+    movie = Movie(
+        movie_id=1,
+        title="Test Movie",
+        poster_path="assets/posters/1.png",
+    )
+
+    # Construct the card with the temporary dataset directory.
+    card = MovieCard(movie, dataset_root=tmp_path)
+
+    # Verify the poster loaded successfully.
+    assert card.poster_label.pixmap() is not None
+    assert not card.poster_label.pixmap().isNull()
+
+    card.close()

@@ -1,3 +1,4 @@
+from pathlib import Path
 
 from PyQt6.QtWidgets import (
     QWidget,
@@ -12,10 +13,15 @@ from src.models.movie import Movie
 
 
 class MovieCard(QWidget):
-    def __init__(self, movie: Movie):
+    def __init__(
+        self,
+        movie: Movie,
+        dataset_root: str | Path = ".",
+    ):
         super().__init__()
 
         self.movie = movie
+        self.dataset_root = Path(dataset_root)
 
         layout = QHBoxLayout()
 
@@ -29,7 +35,12 @@ class MovieCard(QWidget):
         poster_path = getattr(movie, "poster_path", None)
 
         if poster_path:
-            pixmap = QPixmap(str(poster_path))
+            full_poster_path = Path(poster_path)
+
+            if not full_poster_path.is_absolute():
+                full_poster_path = self.dataset_root / full_poster_path
+
+            pixmap = QPixmap(str(full_poster_path))
 
             if not pixmap.isNull():
                 self.poster_label.setPixmap(
@@ -44,7 +55,6 @@ class MovieCard(QWidget):
                 self.poster_label.setText("No Poster")
         else:
             self.poster_label.setText("No Poster")
-
         # Movie information
         details = QVBoxLayout()
 
