@@ -158,11 +158,25 @@ and Comedy and Romance are 1.0 / 10.5 ≈ 0.10 each.
 
 ## Known limitations of the prototype
 
+- **Many movies tie on score.** With only 18 binary genres, many movies have
+  exactly the same vector and therefore the same score. With real profiles on
+  ml-32m, all of the top 5 recommendations had the same score. In practice,
+  the `rating_count` tie-breaker decides the order, so the top of the list
+  leans toward the most-rated movies in the user's favorite genre mix.
+  **Possible improvement for week 10:** weight rare genres more than common
+  ones (TF-IDF style, e.g. `log(movies / movies_with_genre)`). Film-Noir (148
+  eligible movies) would then count more than Drama (7,499), which spreads the
+  scores out and makes a shared rare genre a stronger signal. This only
+  changes how `FeatureMatrix.vectors` is built; the profile, `cosine_scores`
+  and `top_n` stay the same. It would replace the 0/1 values, so
+  `validate_feature_matrix` would need to check non-negative weights instead.
 - **Low ratings still add to the profile.** Every rating is a positive weight,
   so a movie rated 0.5 still pulls the profile toward its genres, just less
-  than a 5.0 does. The profile never learns that a user *dislikes* a genre.
-  A later version could center the ratings on the user's average, so low
-  ratings push the profile away from a genre.
+  than a 5.0 does. In the example above, the 1.0 for Grumpier Old Men still
+  gives Comedy and Romance about 0.10 each in the profile. The profile never
+  learns that a user *dislikes* a genre. A later version could center the
+  ratings on the user's average, so low ratings push the profile away from a
+  genre.
 - **Genre only.** Two movies with the same genres can't be told apart except by
   the popularity tie-breaker. Synopsis, cast or year could be added as extra
   columns later without changing the profile or similarity code.
