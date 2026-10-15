@@ -4,3 +4,4 @@ Pillow
 pytest
 bcrypt
 requests
+numpy
