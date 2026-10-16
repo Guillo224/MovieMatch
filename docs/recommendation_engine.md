@@ -1,0 +1,201 @@
+# Recommendation Engine — Prototype (Issue #14)
+
+Requirements: FR-04, FR-05, FR-08 (High); supports FR-10 (Medium) and NFR-02 (Performance).
+
+This is the first version of the engine. It builds the movie feature vectors
+and gives personalized recommendations. The full engine comes in later weeks,
+and week 10 adds "More Like This" (FR-10), which reuses the same vectors and
+the same cosine similarity.
+
+## Approach
+
+**Content-based filtering**, not collaborative filtering. Each movie is
+described by its genres. A user's taste is described by the genres of the
+movies they rated. Recommendations are the movies whose genres are most
+similar to that taste, measured with **cosine similarity**.
+
+Only the user's own ratings (`ratings` table) are used for personalization.
+`movies.avg_rating`, the MovieLens community average, is used only for display
+in the UI and as a popularity signal on the onboarding screen. It is **not**
+part of the recommendation calculation.
+
+## Code layout
+
+The engine sits in the business-logic layer. Nothing in this issue touches the GUI.
+
+| File | Responsibility | Uses the DB? |
+|---|---|---|
+| `src/recommendation/feature_vectors.py` | Genre vocabulary, `FeatureMatrix`, building and validating the vectors | No |
+| `src/recommendation/profile.py` | User profile from a `{movie_id: rating}` dict | No |
+| `src/recommendation/similarity.py` | `cosine_scores()` and `top_n()` ranking | No |
+| `src/services/recommendation_service.py` | Loads the catalog through `MovieRepository` / `RatingRepository`, caches the matrix, returns results | Yes (loading only) |
+| `src/models/recommendation.py` | `Recommendation(movie, score)` dataclass returned to the GUI | No |
+
+Only the service reads from the database, and it does so through the existing
+repositories (and therefore the shared `Database` class). The math works on
+plain Python and NumPy objects, so the same pieces serve:
+
+- **FR-05**: `RecommendationService.recommend_for_user(user_id, n)` uses the saved ratings.
+- **FR-08 (onboarding)**: `RecommendationService.recommend_from_ratings({movie_id: rating}, n)` uses the picks before they are saved.
+- **FR-10 (week 10)**: `cosine_scores(matrix.vector_for(movie_id), matrix)` followed by
+  `top_n(scores, matrix, n, exclude_ids={movie_id})`. No new math is needed;
+  `test_movie_to_movie_similarity_reuses_the_same_pieces` already covers it.
+
+## Feature vector
+
+### Features (checklist item 1)
+
+The only feature is **genre**, taken from the `genres` / `movie_genres` tables
+(the MovieLens genre list). Synopsis, cast and release year are not used yet.
+
+### Structure (checklist item 2)
+
+- **Multi-hot**: one column per genre, `1` if the movie has that genre, `0` if it doesn't.
+- **Columns** are the genres in alphabetical order, so the layout is always the same.
+- On the real ml-32m catalog the vector has **18 dimensions**:
+
+  `Action, Adventure, Animation, Children, Comedy, Crime, Documentary, Drama,
+  Fantasy, Film-Noir, Horror, Musical, Mystery, Romance, Sci-Fi, Thriller, War, Western`
+
+  Eligible movies use **20** genre labels in the database. Two of them are
+  excluded as dimensions (see below), which leaves 18.
+
+Example, *Scream* (`Horror|Mystery|Thriller`): 1 in the Horror, Mystery and
+Thriller columns, 0 everywhere else.
+
+### Matrix (checklist item 3)
+
+All vectors are stacked into one NumPy matrix, `FeatureMatrix.vectors`
+(shape `movies × 18`, `uint8`). A second copy, `FeatureMatrix.normalized`, has
+each row scaled to length 1. The matrix is built **once**, the first time the
+service needs it, and stays in memory for the rest of the session. On ml-32m
+that takes about 0.25 s and uses about 2.3 MB.
+
+### Validation (checklist item 4)
+
+`validate_feature_matrix()` runs every time the matrix is built and checks:
+
+- the shape is `(movies, dimensions)` for both the raw and the normalized matrix
+- the values are only 0 and 1
+- no excluded genre is a column
+- no row is all zeros
+- no movie appears twice
+- every normalized row has length 1
+
+If any check fails, the service raises `RuntimeError`, following the project's
+error contract: bad catalog data is not something the user can fix.
+
+## Assumptions
+
+### Excluded genres
+
+| Genre | Why it is not a dimension |
+|---|---|
+| `(no genres listed)` | Means the genre is unknown, not a kind of movie. Two unrelated movies with no listed genre would look identical. |
+| `IMAX` | A screening format, not a genre. It says nothing about the content. |
+
+A movie that has one of these labels plus real genres keeps its real genres.
+For example, *Planet Earth* (`Documentary|IMAX`) is a Documentary vector.
+
+### Eligibility: at least 50 ratings
+
+Only movies with `rating_count >= 50` (`MIN_RATINGS`) can be recommended. On
+ml-32m that is **16,034** movies, out of 87,585 in the full catalog. The
+threshold leaves out movies that almost nobody has seen. Catalog search and
+browsing still cover every movie.
+
+### Movies left with an all-zero vector
+
+An eligible movie whose only genres are excluded ones ends up with a vector of
+all zeros. Cosine similarity divides by the length of the vector, so these
+movies are **removed from the matrix** (listed in `FeatureMatrix.excluded_ids`)
+and are never recommended. On ml-32m, **87 eligible movies** are excluded this
+way, which leaves **15,947** movies in the matrix.
+
+If a user rates one of these movies, or a movie below the threshold, that
+rating is ignored when building the profile. If none of the user's ratings
+can be used, the service raises `ValueError` with a message asking the user to
+rate more popular movies.
+
+### User profile: weighted by rating
+
+The profile is the average of the vectors of the movies the user rated,
+weighted by the user's rating (0.5–5.0):
+
+```
+profile = Σ (rating_i × vector_i) / Σ rating_i
+```
+
+Each value of the profile is the share of the user's rating weight that went
+to that genre. For example, with Halloween (Horror) 5.0, The Shining (Horror)
+4.5 and Grumpier Old Men (Comedy|Romance) 1.0, Horror is 9.5 / 10.5 ≈ 0.90,
+and Comedy and Romance are 1.0 / 10.5 ≈ 0.10 each.
+
+### Similarity and ranking
+
+- **Score** = cosine similarity between the profile and each movie vector. All
+  values are non-negative, so scores go from 0.0 (no genre in common) to 1.0
+  (same genre mix).
+- **Already-rated movies** are never recommended.
+- **Ties**: with only 18 genres, many movies have the same genre combination
+  and the same score. On ml-32m, a user who rated five popular movies gets a
+  top 5 where all five movies tie. Ties are broken by a **stable sort** that
+  keeps the matrix order, and the matrix is sorted by `rating_count` (most
+  ratings first, then `movie_id`). The tie-breaker is therefore a **popularity
+  signal (number of ratings), not `avg_rating`**: among equally similar
+  movies, the one more people have seen comes first.
+
+## Performance (NFR-02)
+
+- The matrix is built once and cached by `RecommendationService`.
+- Rows are normalized ahead of time, so scoring every movie is a single matrix
+  product (`normalized @ query`) with no Python loop over movies. Ranking is
+  also vectorized (`np.argsort` with a mask for excluded movies).
+- On ml-32m, one recommendation over 15,947 movies takes about **0.5 ms**
+  after the one-time load. `test_real_catalog_recommendations_are_fast` checks
+  this against a generous 0.5 s bound. It only runs when `data/movies.db` is
+  present.
+
+## Known limitations of the prototype
+
+- **Many movies tie on score.** With only 18 binary genres, many movies have
+  exactly the same vector and therefore the same score. With real profiles on
+  ml-32m, all of the top 5 recommendations had the same score. In practice,
+  the `rating_count` tie-breaker decides the order, so the top of the list
+  leans toward the most-rated movies in the user's favorite genre mix.
+  **Possible improvement for week 10:** weight rare genres more than common
+  ones (TF-IDF style, e.g. `log(movies / movies_with_genre)`). Film-Noir (148
+  eligible movies) would then count more than Drama (7,499), which spreads the
+  scores out and makes a shared rare genre a stronger signal. This only
+  changes how `FeatureMatrix.vectors` is built; the profile, `cosine_scores`
+  and `top_n` stay the same. It would replace the 0/1 values, so
+  `validate_feature_matrix` would need to check non-negative weights instead.
+- **Low ratings still add to the profile.** Every rating is a positive weight,
+  so a movie rated 0.5 still pulls the profile toward its genres, just less
+  than a 5.0 does. In the example above, the 1.0 for Grumpier Old Men still
+  gives Comedy and Romance about 0.10 each in the profile. The profile never
+  learns that a user *dislikes* a genre. A later version could center the
+  ratings on the user's average, so low ratings push the profile away from a
+  genre.
+- **Genre only.** Two movies with the same genres can't be told apart except by
+  the popularity tie-breaker. Synopsis, cast or year could be added as extra
+  columns later without changing the profile or similarity code.
+- **No minimum score.** If n is large, movies with score 0 (no genre in common)
+  can appear at the end of the list.
+- **Catalog loading uses `get_popular_movies(limit=-1, min_ratings=50)`.** In
+  SQLite, `LIMIT -1` means "no limit", so this returns every eligible movie
+  without changing `MovieRepository`. **Possible improvement, to coordinate
+  with Pablo:** add a `get_eligible_movies(min_ratings=50)` method to
+  `MovieRepository` so the intent is explicit and does not depend on this
+  SQLite behavior.
+
+## Tests
+
+| File | What it covers |
+|---|---|
+| `tests/test_feature_vectors.py` | Vector dimension, 0/1 values, excluded genres, movies without valid genres removed, row order, validation errors, real-catalog check (18 dimensions) |
+| `tests/test_recommendation.py` | Weighted profile, cosine scores, rated movies excluded, Horror fan gets Horror movies, tie-breaker, reuse for FR-10 |
+| `tests/test_recommendation_service.py` | End-to-end on a temporary DB, ineligible movies (< 50 ratings) never recommended, onboarding without saved ratings, matrix cached, NFR-02 timing on the real DB |
+
+The sample catalog is in `tests/conftest.py` (`sample_movies` fixture). No
+test depends on the real `ratings` table having data.
