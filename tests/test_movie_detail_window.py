@@ -1,27 +1,22 @@
-# GUI tests for the Catalog and Movie detail windows (issue #12).
-# They check that the windows receive correctly structured Movie data
-# and handle database errors, without anyone having to open the app.
+# GUI tests for the Movie detail window (issue #12).
+# The Catalog window from main has its own tests in test_catalog_window.py.
 
 import os
 
-# "offscreen" lets Qt build the windows without a real screen, so these
-# tests also run in the GitLab CI. Must be set before Qt starts.
+# "offscreen" lets Qt build windows without a real screen, so these tests
+# also run in the GitLab CI. Must be set before Qt starts.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 
-# If PyQt6 can't load on a machine (for example a CI image without the
-# graphics libraries), skip this file instead of failing the whole suite.
+# Skip this file instead of failing if PyQt6 can't load on a machine.
 QtWidgets = pytest.importorskip("PyQt6.QtWidgets")
-
-from PyQt6.QtCore import Qt
 
 from db.db_init import get_connection
 from src.database.errors import DatabaseConnectionError
 from src.database.movie_repository import MovieRepository
 from src.models.movie import Movie
 from src.services.catalog_service import CatalogService
-from src.ui.catalog_window import CatalogWindow
 from src.ui.movie_detail_window import MovieDetailWindow
 
 
@@ -29,6 +24,20 @@ from src.ui.movie_detail_window import MovieDetailWindow
 def app():
     # Qt needs exactly one QApplication before any window is created.
     return QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+
+
+@pytest.fixture(autouse=True)
+def messages(monkeypatch):
+    # A real QMessageBox waits for a click and freezes the test run, so
+    # every test in this file gets a fake one that just records the message.
+    shown = []
+
+    def record(parent, title, text):
+        shown.append((title, text))
+
+    monkeypatch.setattr(QtWidgets.QMessageBox, "critical", record)
+    monkeypatch.setattr(QtWidgets.QMessageBox, "warning", record)
+    return shown
 
 
 @pytest.fixture
@@ -49,55 +58,12 @@ def service(tmp_path):
     return CatalogService(repository)
 
 
-@pytest.fixture
-def messages(monkeypatch):
-    # A real QMessageBox would wait for a click and freeze the test,
-    # so we swap it for a function that just writes down what was shown.
-    shown = []
-
-    def record(parent, title, text):
-        shown.append((title, text))
-
-    monkeypatch.setattr(QtWidgets.QMessageBox, "critical", record)
-    monkeypatch.setattr(QtWidgets.QMessageBox, "warning", record)
-    return shown
-
-
 class BrokenService:
     # Stands in for CatalogService when the database can't be reached.
     # The window can't tell the difference, thanks to dependency injection.
-    def get_genres(self):
+    def get_movie_details(self, movie_id):
         raise DatabaseConnectionError("The database is not available right now.")
 
-    def search(self, **kwargs):
-        raise DatabaseConnectionError("The database is not available right now.")
-
-
-# ---------- catalog window ----------
-
-def test_catalog_rows_show_movies_and_keep_their_ids(app, service):
-    window = CatalogWindow(service)
-    rows = [window.results_list.item(i) for i in range(window.results_list.count())]
-
-    assert [row.text() for row in rows] == [
-        "Toy Story (1995)  ★ 3.9",
-        "Jumanji (1995)  ★ 3.3",
-    ]
-    assert [row.data(Qt.ItemDataRole.UserRole) for row in rows] == [1, 2]
-
-
-def test_opening_a_row_sends_its_movie_id(app, service):
-    window = CatalogWindow(service)
-    received = []
-    window.movie_selected.connect(received.append)
-
-    # Same signal Qt fires on double-click or Enter.
-    window.results_list.itemActivated.emit(window.results_list.item(0))
-
-    assert received == [1]
-
-
-# ---------- detail window ----------
 
 def test_detail_window_shows_every_field(app, service):
     detail = MovieDetailWindow(service)
@@ -122,20 +88,17 @@ def test_detail_window_handles_missing_cast_and_synopsis(app, service):
     detail.close()
 
 
-# ---------- errors ----------
-
-def test_catalog_shows_errors_when_database_is_unavailable(app, messages):
-    window = CatalogWindow(BrokenService())
-
-    assert [title for title, _ in messages] == ["Could not load genres", "Could not load movies"]
-    assert window.genre_box.count() == 1  # only "All genres"
-    assert window.results_list.count() == 0
-    assert window.status_label.text() == "Could not load movies."
-
-
 def test_detail_window_warns_when_movie_does_not_exist(app, service, messages):
     detail = MovieDetailWindow(service)
     detail.show_movie(999)
 
     assert messages == [("Movie not found", "Movie 999 was not found.")]
+    assert not detail.isVisible()
+
+
+def test_detail_window_shows_error_when_database_is_unavailable(app, messages):
+    detail = MovieDetailWindow(BrokenService())
+    detail.show_movie(1)
+
+    assert messages == [("Could not load the movie", "The database is not available right now.")]
     assert not detail.isVisible()

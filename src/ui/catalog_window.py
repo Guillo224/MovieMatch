@@ -1,189 +1,196 @@
-"""
-catalog_window.py - Catalog screen (FR-03, issue #12).
+from pathlib import Path
 
-This window only shows data and reacts to clicks. Every search goes
-through CatalogService, so the window never touches SQL (it's the
-View + Controller part of MVC, and CatalogService talks to the Model).
-"""
-
-from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QWidget,
-    QLabel,
-    QLineEdit,
-    QPushButton,
-    QComboBox,
-    QListWidget,
-    QListWidgetItem,
-    QHBoxLayout,
     QVBoxLayout,
+    QHBoxLayout,
+    QLineEdit,
+    QComboBox,
+    QPushButton,
+    QLabel,
+    QScrollArea,
     QMessageBox,
 )
 
-from src.database.errors import DatabaseError
-from src.services.catalog_service import CatalogService, PAGE_SIZE
-
-# First option of the genre box. It's only display text, so it lives in
-# the window and never reaches the service.
-ALL_GENRES = "All genres"
-
+from src.database.movie_repository import MovieRepository
+from src.ui.movie_card import MovieCard
 
 class CatalogWindow(QWidget):
-    # Sent with the movie_id when the user opens a movie. The window
-    # doesn't know who listens; main.py connects it to the detail view.
-    movie_selected = pyqtSignal(int)
-
-    def __init__(self, catalog_service: CatalogService):
+    def __init__(
+        self,
+        movie_repository: MovieRepository,
+        dataset_root: str | Path = ".",
+    ):
         super().__init__()
 
-        # Same idea as LoginWindow: the service comes in from main.py.
-        self._service = catalog_service
-        self._page = 1
+        self.movie_repository = movie_repository
+        self.dataset_root = Path(dataset_root)
 
-        self.setWindowTitle("MovieMatch - Catalog")
-        self.setMinimumSize(600, 500)
+        self.page_size = 50
+        self.current_page = 0
 
-        self._build_widgets()
-        self._build_layout()
+        self.setWindowTitle("MovieMatch - Movie Catalog")
+        self.resize(850, 650)
 
-        # Show the first page of the catalog as soon as the window opens.
-        self._load_page()
+        layout = QVBoxLayout(self)
 
-    # ---------- building the window ----------
+        # Search controls
+        search_layout = QHBoxLayout()
 
-    def _build_widgets(self):
-        # Title search. Pressing Enter or the button runs the search.
         self.search_input = QLineEdit()
-        self.search_input.setPlaceholderText("Search by title...")
-        self.search_input.returnPressed.connect(self._new_search)
+        self.search_input.setPlaceholderText(
+            "Search movies by title..."
+        )
+        self.search_input.textChanged.connect(self.on_search_text_changed)
+
+        self.genre_filter = QComboBox()
+        self.genre_filter.addItem("All Genres", None)
 
         self.search_button = QPushButton("Search")
-        self.search_button.clicked.connect(self._new_search)
 
-        # Genre filter. The list of genres comes from the database.
-        self.genre_box = QComboBox()
-        self.genre_box.addItem(ALL_GENRES)
-        self.genre_box.addItems(self._load_genres())
-        # Picking a genre runs the search right away, no button needed.
-        self.genre_box.currentIndexChanged.connect(self._new_search)
+        search_layout.addWidget(self.search_input)
+        search_layout.addWidget(self.genre_filter)
+        search_layout.addWidget(self.search_button)
 
-        # One row per movie. Double-click (or Enter) opens the movie.
-        self.results_list = QListWidget()
-        self.results_list.itemActivated.connect(self._open_selected)
+        layout.addLayout(search_layout)
 
-        # Paging controls under the list.
-        self.previous_button = QPushButton("< Previous")
-        self.previous_button.clicked.connect(self._previous_page)
+        # Results container
+        self.results_container = QWidget()
+        self.results_layout = QVBoxLayout(
+            self.results_container
+        )
 
-        self.next_button = QPushButton("Next >")
-        self.next_button.clicked.connect(self._next_page)
+        self.results_layout.addStretch()
 
-        self.page_label = QLabel()
+        scroll_area = QScrollArea()
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setWidget(self.results_container)
+
+        layout.addWidget(scroll_area)
+
+        pagination_layout = QHBoxLayout()
+
+        self.previous_button = QPushButton("Previous")
+        self.next_button = QPushButton("Next")
+        self.page_label = QLabel("Page 1")
+
+        pagination_layout.addWidget(self.previous_button)
+        pagination_layout.addWidget(self.page_label)
+        pagination_layout.addWidget(self.next_button)
+
+        layout.addLayout(pagination_layout)
+
+        # Status message
         self.status_label = QLabel()
-
-    def _build_layout(self):
-        search_row = QHBoxLayout()
-        search_row.addWidget(self.search_input)
-        search_row.addWidget(self.genre_box)
-        search_row.addWidget(self.search_button)
-
-        paging_row = QHBoxLayout()
-        paging_row.addWidget(self.previous_button)
-        paging_row.addWidget(self.page_label)
-        paging_row.addWidget(self.next_button)
-
-        layout = QVBoxLayout()
-        layout.addWidget(QLabel("Movie Catalog"))
-        layout.addLayout(search_row)
-        layout.addWidget(self.results_list)
         layout.addWidget(self.status_label)
-        layout.addLayout(paging_row)
 
-        self.setLayout(layout)
+        # Connect events
+        self.search_button.clicked.connect(self.new_search)
+        self.search_input.returnPressed.connect(self.new_search)
 
-    def _load_genres(self):
-        # If the genres can't be read, the window still opens with only
-        # "All genres" instead of crashing.
+        self.genre_filter.currentIndexChanged.connect(
+            self.new_search
+        )
+
+        self.previous_button.clicked.connect(self.previous_page)
+        self.next_button.clicked.connect(self.next_page)
+
+        # Load genres and initial movies
+        self.load_genres()
+        self.search_movies()
+
+    def load_genres(self):
         try:
-            return self._service.get_genres()
-        except DatabaseError as error:
-            self._show_error("Could not load genres", error)
-            return []
+            genres = self.movie_repository.get_all_genres()
 
-    # ---------- reacting to the user ----------
+            for genre in genres:
+                self.genre_filter.addItem(genre, genre)
 
-    def _new_search(self):
-        # A new search always starts again from the first page.
-        self._page = 1
-        self._load_page()
-
-    def _next_page(self):
-        self._page += 1
-        self._load_page()
-
-    def _previous_page(self):
-        if self._page > 1:
-            self._page -= 1
-            self._load_page()
-
-    def _open_selected(self, item):
-        # Read the movie_id we hid in the row and let the listeners know.
-        movie_id = item.data(Qt.ItemDataRole.UserRole)
-        self.movie_selected.emit(movie_id)
-
-    # ---------- showing results ----------
-
-    def _load_page(self):
-        try:
-            movies = self._service.search(
-                title=self.search_input.text(),
-                genre=self._selected_genre(),
-                page=self._page,
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Database Error",
+                f"Unable to load genres: {error}",
             )
-        except DatabaseError as error:
-            # Leave the window usable with an empty list and a clear message.
-            self._show_error("Could not load movies", error)
-            self._show_movies([])
-            self.status_label.setText("Could not load movies.")
-            return
 
-        self._show_movies(movies)
+    def clear_results(self):
+        while self.results_layout.count():
+            item = self.results_layout.takeAt(0)
 
-    def _selected_genre(self):
-        # "All genres" means no filter, so the service gets None.
-        genre = self.genre_box.currentText()
-        return None if genre == ALL_GENRES else genre
+            if item.widget():
+                item.widget().deleteLater()
 
-    def _show_movies(self, movies):
-        self.results_list.clear()
+   
+    def search_movies(self):
+        title = self.search_input.text().strip()
+        genre = self.genre_filter.currentData()
 
-        for movie in movies:
-            item = QListWidgetItem(self._format_movie(movie))
-            # Keep the movie_id hidden inside the row, so opening a movie
-            # doesn't depend on searching by its title again.
-            item.setData(Qt.ItemDataRole.UserRole, movie.movie_id)
-            self.results_list.addItem(item)
+        try:
+            movies = self.movie_repository.search_movies(
+                title=title,
+                genre=genre,
+                limit=self.page_size,
+                offset=self.current_page * self.page_size,
+            )
 
-        self.page_label.setText(f"Page {self._page}")
-        self.previous_button.setEnabled(self._page > 1)
-        # A full page means there might be more movies after it.
-        self.next_button.setEnabled(len(movies) == PAGE_SIZE)
+            self.clear_results()
 
-        if movies:
-            self.status_label.setText(f"{len(movies)} movies on this page")
-        else:
-            self.status_label.setText("No movies found.")
+            if not movies:
+                self.status_label.setText("No movies found.")
+                self.previous_button.setEnabled(
+                    self.current_page > 0
+                )
+                self.next_button.setEnabled(False)
+                return
 
-    @staticmethod
-    def _format_movie(movie):
-        # Example: "Toy Story (1995)  ★ 3.9"
-        year = f" ({movie.release_year})" if movie.release_year else ""
-        rating = f"  ★ {movie.avg_rating:.1f}" if movie.avg_rating is not None else ""
-        return f"{movie.title}{year}{rating}"
+            for movie in movies:
+                card = MovieCard(
+                    movie,
+                    dataset_root=self.dataset_root,
+                )
+                self.results_layout.addWidget(card)
 
-    # ---------- errors ----------
+            self.results_layout.addStretch()
 
-    def _show_error(self, title, error):
-        # The only place this window shows errors. The messages already
-        # come written for the user from errors.py (issue #9).
-        QMessageBox.critical(self, title, str(error))
+            self.page_label.setText(
+                f"Page {self.current_page + 1}"
+            )
+
+            self.previous_button.setEnabled(
+                self.current_page > 0
+            )
+
+            self.next_button.setEnabled(
+                len(movies) == self.page_size
+            )
+
+            self.status_label.setText(
+                f"Showing {len(movies)} movie(s)."
+            )
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Search Error",
+                f"Unable to search movies: {error}",
+            )
+    
+    def new_search(self, _index=None):
+        self.current_page = 0
+        self.search_movies()
+
+    def on_search_text_changed(self, text):
+        """Refresh the catalog when the search field is cleared."""
+        if not text.strip():
+            self.new_search()
+
+
+    def next_page(self):
+        self.current_page += 1
+        self.search_movies()
+
+
+    def previous_page(self):
+        if self.current_page > 0:
+            self.current_page -= 1
+            self.search_movies()
