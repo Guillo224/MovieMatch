@@ -16,6 +16,7 @@ from src.models.user import User
 class AccountWindow(QWidget):
     account_deleted = pyqtSignal()
     logout_requested = pyqtSignal()
+    back_to_catalog = pyqtSignal()
 
     def __init__(self, auth_service: AuthService, user: User):
         super().__init__()
@@ -40,19 +41,26 @@ class AccountWindow(QWidget):
 
         self.delete_button = QPushButton("Delete Account")
         self.logout_button = QPushButton("Log Out")
+        self.catalog_button = QPushButton("Back to Catalog")
 
         layout = QVBoxLayout()
         layout.addWidget(QLabel("Account Management"))
         layout.addWidget(self.username_label)
+        layout.addWidget(self.catalog_button)
         layout.addWidget(self.password_input)
         layout.addWidget(self.delete_button)
         layout.addWidget(self.logout_button)
 
         self.setLayout(layout)
 
-        self.delete_button.clicked.connect(self.delete_account)
+        self.delete_button.clicked.connect(
+            self.delete_account
+        )
         self.logout_button.clicked.connect(
             self.logout_requested.emit
+        )
+        self.catalog_button.clicked.connect(
+            self.back_to_catalog.emit
         )
 
     def delete_account(self):

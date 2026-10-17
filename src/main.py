@@ -1,55 +1,115 @@
 
+import os
 import sys
+from pathlib import Path
 
 from PyQt6.QtWidgets import QApplication
 
 from src.database.user_repository import UserRepository
+from src.database.movie_repository import MovieRepository
 from src.services.auth_service import AuthService
+
 from src.ui.login_window import LoginWindow
 from src.ui.register_window import RegisterWindow
 from src.ui.account_window import AccountWindow
+from src.ui.catalog_window import CatalogWindow
 
 
 def main():
     app = QApplication(sys.argv)
 
-    repository = UserRepository()
-    auth_service = AuthService(repository)
+    # Locate the external MovieLens dataset.
+    dataset_root = Path(
+        os.environ.get("MOVIEMATCH_DATA_ROOT", ".")
+    ).expanduser().resolve()
+
+    movie_db_path = dataset_root / "data" / "movies.db"
+
+    # Initialize authentication and movie data services.
+    user_repository = UserRepository()
+    auth_service = AuthService(user_repository)
+
+    movie_repository = MovieRepository(
+        db_path=str(movie_db_path)
+    )
 
     login_window = LoginWindow(auth_service)
     register_window = RegisterWindow(auth_service)
+    catalog_window = CatalogWindow(
+        movie_repository,
+        dataset_root=dataset_root,
+    )
 
+    # Track the active session and its account window.
     account_window = None
+    current_user = None
 
     def show_register():
         login_window.hide()
         register_window.show()
 
     def show_login():
-        nonlocal account_window
+        nonlocal account_window, current_user
 
-        login_window.show()
-
-        register_window.hide()
+        # End the session and close authenticated windows.
+        current_user = None
+        catalog_window.hide()
 
         if account_window is not None:
+            account_window.hide()
             account_window.close()
             account_window = None
 
-    def show_account(user):
+        register_window.hide()
+        login_window.show()
+
+    def show_catalog(user=None):
+        nonlocal current_user
+
+        if user is not None:
+            current_user = user
+
+        if current_user is None:
+            show_login()
+            return
+
+        if account_window is not None:
+            account_window.hide()
+
+        login_window.hide()
+        register_window.hide()
+
+        catalog_window.setWindowTitle(
+            f"MovieMatch - Welcome, {current_user.username}"
+        )
+        catalog_window.show()
+
+    def show_account():
         nonlocal account_window
 
-        account_window = AccountWindow(auth_service, user)
+        if current_user is None:
+            show_login()
+            return
 
-        account_window.account_deleted.connect(show_login)
-        account_window.logout_requested.connect(show_login)
+        # Create the account window once per authenticated session.
+        if account_window is None:
+            account_window = AccountWindow(
+                auth_service,
+                current_user,
+            )
 
+            account_window.account_deleted.connect(show_login)
+            account_window.logout_requested.connect(show_login)
+            account_window.back_to_catalog.connect(show_catalog)
+
+        catalog_window.hide()
         account_window.show()
-        login_window.hide()
 
+    # Connect authentication and window navigation signals.
     login_window.open_register.connect(show_register)
-    login_window.login_successful.connect(show_account)
+    login_window.login_successful.connect(show_catalog)
     register_window.back_to_login.connect(show_login)
+    catalog_window.open_account.connect(show_account)
 
     login_window.show()
 
