@@ -8,11 +8,13 @@ from PyQt6.QtWidgets import QApplication
 from src.database.user_repository import UserRepository
 from src.database.movie_repository import MovieRepository
 from src.services.auth_service import AuthService
+from src.services.catalog_service import CatalogService
 
 from src.ui.login_window import LoginWindow
 from src.ui.register_window import RegisterWindow
 from src.ui.account_window import AccountWindow
 from src.ui.catalog_window import CatalogWindow
+from src.ui.movie_detail_window import MovieDetailWindow
 
 
 def main():
@@ -31,6 +33,13 @@ def main():
 
     movie_repository = MovieRepository(
         db_path=str(movie_db_path)
+    )
+
+    # Share the movie repository with the detail service.
+    catalog_service = CatalogService(movie_repository)
+    detail_window = MovieDetailWindow(
+        catalog_service,
+        dataset_root=dataset_root,
     )
 
     login_window = LoginWindow(auth_service)
@@ -54,6 +63,7 @@ def main():
         # End the session and close authenticated windows.
         current_user = None
         catalog_window.hide()
+        detail_window.hide()
 
         if account_window is not None:
             account_window.hide()
@@ -106,10 +116,21 @@ def main():
         account_window.show()
 
     # Connect authentication and window navigation signals.
-    login_window.open_register.connect(show_register)
-    login_window.login_successful.connect(show_catalog)
-    register_window.back_to_login.connect(show_login)
-    catalog_window.open_account.connect(show_account)
+    login_window.open_register.connect(
+        show_register
+    )
+    login_window.login_successful.connect(
+        show_catalog
+    )
+    register_window.back_to_login.connect(
+        show_login
+    )
+    catalog_window.open_account.connect(
+        show_account
+    )
+    catalog_window.movie_selected.connect(
+        detail_window.show_movie
+    )
 
     login_window.show()
 

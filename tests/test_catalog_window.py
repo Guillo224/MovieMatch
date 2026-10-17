@@ -206,3 +206,40 @@ def test_movie_card_loads_poster_from_dataset_root(app, tmp_path):
     assert not card.poster_label.pixmap().isNull()
 
     card.close()
+
+
+def test_movie_card_click_emits_selected_movie_id(qtbot):
+    from PyQt6.QtCore import Qt, QPoint
+    from PyQt6.QtTest import QTest
+
+    from src.models.movie import Movie
+    from src.ui.movie_card import MovieCard
+
+    movie = Movie(
+        movie_id=42,
+        title="Test Movie",
+        release_year=2020,
+    )
+
+    card = MovieCard(movie)
+    qtbot.addWidget(card)
+    card.show()
+
+    # Record the IDs emitted by the movie card.
+    selected_ids = []
+    card.movie_selected.connect(selected_ids.append)
+
+    # Click directly on the movie title.
+    title_label = next(
+        label
+        for label in card.findChildren(QLabel)
+        if label.text() == "Test Movie"
+    )
+
+    QTest.mouseClick(
+        title_label,
+        Qt.MouseButton.LeftButton,
+        pos=title_label.rect().center(),
+    )
+
+    assert selected_ids == [42]

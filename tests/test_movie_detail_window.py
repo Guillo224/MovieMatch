@@ -102,3 +102,86 @@ def test_detail_window_shows_error_when_database_is_unavailable(app, messages):
 
     assert messages == [("Could not load the movie", "The database is not available right now.")]
     assert not detail.isVisible()
+
+
+def test_detail_window_loads_poster(app, service, tmp_path):
+    from PyQt6.QtGui import QPixmap
+
+    # Create a temporary image for testing.
+    poster = tmp_path / "poster.png"
+    image = QPixmap(100, 150)
+    assert image.save(str(poster))
+
+    detail = MovieDetailWindow(
+        service,
+        dataset_root=tmp_path,
+    )
+
+    movie = Movie(
+        10,
+        "Poster Test",
+        2020,
+        poster_path="poster.png",
+    )
+
+    detail._fill(movie)
+
+    assert not detail.poster_label.pixmap().isNull()
+
+    detail.close()
+
+
+def test_detail_window_handles_missing_poster(app, service, tmp_path):
+    detail = MovieDetailWindow(
+        service,
+        dataset_root=tmp_path,
+    )
+
+    movie = Movie(
+        11,
+        "Missing Poster",
+        2020,
+        poster_path="missing.jpg",
+    )
+
+    detail._fill(movie)
+
+    assert detail.poster_label.text() == "No Poster"
+
+    detail.close()
+
+
+def test_detail_window_clears_previous_poster(app, service, tmp_path):
+    from PyQt6.QtGui import QPixmap
+
+    poster = tmp_path / "poster.png"
+    image = QPixmap(100, 150)
+    assert image.save(str(poster))
+
+    detail = MovieDetailWindow(
+        service,
+        dataset_root=tmp_path,
+    )
+
+    first_movie = Movie(
+        12,
+        "First Movie",
+        2020,
+        poster_path="poster.png",
+    )
+
+    second_movie = Movie(
+        13,
+        "Second Movie",
+        2021,
+        poster_path=None,
+    )
+
+    detail._fill(first_movie)
+    assert not detail.poster_label.pixmap().isNull()
+
+    detail._fill(second_movie)
+    assert detail.poster_label.text() == "No Poster"
+    assert detail.poster_label.pixmap().isNull()
+
+    detail.close()
