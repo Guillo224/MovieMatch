@@ -1,4 +1,5 @@
 from pathlib import Path
+from PyQt6.QtCore import pyqtSignal
 
 from PyQt6.QtWidgets import (
     QWidget,
@@ -16,6 +17,8 @@ from src.database.movie_repository import MovieRepository
 from src.ui.movie_card import MovieCard
 
 class CatalogWindow(QWidget):
+    open_account = pyqtSignal()
+
     def __init__(
         self,
         movie_repository: MovieRepository,
@@ -33,6 +36,20 @@ class CatalogWindow(QWidget):
         self.resize(850, 650)
 
         layout = QVBoxLayout(self)
+
+        # Account Navigation
+        account_layout = QHBoxLayout()
+
+        account_layout.addStretch()
+
+        self.account_button = QPushButton("My Account")
+        account_layout.addWidget(self.account_button)
+
+        layout.addLayout(account_layout)
+
+        self.account_button.clicked.connect(
+            self.open_account.emit
+        )
 
         # Search controls
         search_layout = QHBoxLayout()
