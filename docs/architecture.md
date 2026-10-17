@@ -2,136 +2,302 @@
 
 ## Overview
 
-The Movie Recommendation System is a desktop application developed in Python. The application uses PyQt6 for the graphical user interface and SQLite for local data storage.
+MovieMatch is a desktop movie recommendation application developed in Python using PyQt6 for its graphical user interface and SQLite for local data storage.
 
-The system is organized into separate layers to keep the user interface, application logic, and database operations independent from one another. This structure allows individual components to be developed and tested separately.
-git diff docs/architecture.md
+The application follows a layered architecture that separates the user interface, business logic, database operations, and data models. This organization improves maintainability, testability, and collaboration among team members.
+
+The currently integrated application supports user authentication, account management, movie catalog browsing, title searches, genre filtering, pagination, movie-detail viewing, and movie poster display.
+
+The recommendation system and user-preference onboarding are being developed as additional components.
+
 ## Application Architecture
 
-The current application follows a layered architecture:
+The application consists of four primary layers.
 
-1. **User Interface Layer (`src/ui/`)**
-   - Contains the PyQt6 windows displayed to the user.
-   - Collects user input and displays application responses.
-   - Does not directly access the database.
+### 1. User Interface Layer (`src/ui/`)
 
-2. **Service Layer (`src/services/`)**
-   - Contains application and authentication logic.
-   - `AuthService` handles user registration, login authentication,
-     password hashing and verification, and account deletion.
-   - Uses bcrypt with a work factor of 12 to securely hash passwords.
-   - Validates user input and verifies credentials before account deletion.
+Contains PyQt6 windows and reusable widgets responsible for collecting user input and presenting information.
 
-3. **Repository Layer (`src/database/`)**
-   - Handles communication with the SQLite database.
-   - `UserRepository` creates, retrieves, updates, and deletes user records.
-   - Database operations are managed through the shared `Database` class.
+Main components:
 
-4. **Model Layer (`src/models/`)**
-   - Defines application data objects.
-   - The `User` model represents a registered application user.
+- `LoginWindow` — authenticates existing users.
+- `RegisterWindow` — registers new users.
+- `AccountWindow` — manages logout and account deletion.
+- `CatalogWindow` — displays movies, search controls, genre filters, and pagination.
+- `MovieCard` — displays individual movie summaries and emits selection signals.
+- `MovieDetailWindow` — displays detailed movie metadata, posters, cast information, and synopsis.
 
-Current authentication data flow:
+The interface uses PyQt signals to communicate between components and delegates application operations to the appropriate services or repositories.
 
-PyQt6 UI → AuthService → UserRepository → SQLite
+### 2. Service Layer (`src/services/`)
 
-This separation reduces dependencies between components and allows the application logic and database operations to be tested independently from the GUI.
+Contains application logic and coordinates operations between the user interface and persistence layer.
 
-## Recommendation Engine
+- `AuthService` — handles registration, authentication, password hashing, verification, and account deletion.
+- `CatalogService` — retrieves movie information for the detail interface.
 
-The recommendation engine architecture will be documented as the recommendation functionality is implemented.
+Additional services for ratings, watchlists, and recommendations are developed separately and will be integrated into the user interface as their workflows are completed.
+
+Authentication uses bcrypt with a work factor of 12.
+
+### 3. Repository Layer (`src/database/`)
+
+Provides access to SQLite databases.
+
+- `UserRepository` — creates, retrieves, and deletes user records.
+- `MovieRepository` — retrieves and searches movies and their metadata.
+
+The application also contains repository components for ratings and watchlists.
+
+Repositories encapsulate SQL operations and provide reusable data-access methods.
+
+### 4. Model Layer (`src/models/`)
+
+Defines the data objects exchanged between application components.
+
+- `User` — represents a registered user.
+- `Movie` — represents a movie and its associated metadata.
+
+Separating models from database operations allows application components to work with structured objects rather than raw SQL results.
+
+## Architecture Diagram
+
+```mermaid
+flowchart TD
+    A["main.py - Application Controller"]
+
+    B["Authentication and Account GUI"]
+    C["CatalogWindow"]
+    D["MovieCard"]
+    E["MovieDetailWindow"]
+
+    F["AuthService"]
+    G["CatalogService"]
+
+    H["UserRepository"]
+    I["MovieRepository"]
+
+    J[("User SQLite Database")]
+    K[("MovieLens SQLite Database")]
+    L["External Poster Assets"]
+
+    A --> B
+    A --> C
+    A --> E
+
+    B --> F
+    F --> H
+    H --> J
+
+    C --> I
+    C --> D
+
+    D -->|"movie_selected(movie_id)"| C
+    C -->|"movie_selected(movie_id)"| A
+    A -->|"show_movie(movie_id)"| E
+
+    E --> G
+    G --> I
+    I --> K
+
+    D --> L
+    E --> L
+```
 
 ## User Interface
 
-The current authentication and account-management interface contains:
+### Authentication and Account Management
 
-- `LoginWindow` — allows existing users to authenticate using their
-  username and password.
-- `RegisterWindow` — allows new users to create an account using a
-  username, password, and password confirmation.
-- `AccountWindow` — allows authenticated users to log out or permanently
-  delete their accounts after password verification.
-- `main.py` — coordinates navigation between the login, registration,
-  and account-management windows using PyQt signals.
+The application begins with `LoginWindow`.
 
-After successful authentication, `LoginWindow` emits a signal containing
-the authenticated `User` object. The application then opens
-`AccountWindow` for that user.
+Users may register through `RegisterWindow` or authenticate with existing credentials.
 
-Account deletion requires the user to re-enter their password and
-confirm the operation through a PyQt message dialog.
+After successful authentication, `LoginWindow` emits `login_successful(user)`, and `main.py` opens `CatalogWindow`.
 
-User-facing validation and application errors are displayed through
-PyQt message dialogs.
+Authenticated users can access `AccountWindow` using the **My Account** button in the catalog.
 
-The UI communicates with `AuthService` rather than performing
-authentication or database operations directly.
+Account management provides logout and account deletion functionality.
+
+### Movie Catalog
+
+`CatalogWindow` provides the primary movie-browsing interface.
+
+Implemented functionality includes:
+
+- Movie title searches.
+- Genre filtering.
+- Paginated results.
+- Movie posters and placeholder text.
+- Release year, genres, and average rating.
+- Navigation to movie details.
+- Navigation to account management.
+
+Movie results are presented using reusable `MovieCard` widgets.
+
+### Movie Detail Window
+
+Selecting a movie card emits a signal containing the movie's ID.
+
+`CatalogWindow` forwards the selected ID to the application controller in `main.py`.
+
+The controller invokes `MovieDetailWindow.show_movie(movie_id)`.
+
+`MovieDetailWindow` uses `CatalogService` to retrieve the selected movie and displays:
+
+- Movie title.
+- Release year.
+- Average rating and rating count.
+- Genres.
+- Cast information.
+- Synopsis.
+- Movie poster.
+
+Missing optional metadata is handled through fallback text.
+
+If a poster is unavailable or cannot be loaded, the interface displays **No Poster**.
+
+The detail window remains separate from the catalog and is hidden when the user logs out.
 
 ## Database
 
-- `password_hash` — bcrypt password hash containing the algorithm
-  identifier, cost factor, salt, and hashed password.
-- `password_salt` — retained for compatibility with the shared database
-  schema. For bcrypt-generated hashes, this field is stored as an
-  empty string because bcrypt includes its salt within the hash.
+MovieMatch uses SQLite for persistent application data.
+
+### User Database
+
+The user repository stores account information, including:
+
+- User ID.
+- Username.
+- Password hash.
+- Password salt compatibility field.
+- Onboarding completion status.
+- Account creation timestamp.
 
 Passwords are never intentionally stored as plaintext.
 
-`AuthService` uses bcrypt with a work factor of 12 for password hashing.
-Each password receives a randomly generated salt through bcrypt.
+bcrypt hashes contain the algorithm identifier, cost factor, salt, and password hash.
 
-During authentication, bcrypt verifies the entered password against
-the stored hash without requiring a separately stored salt.
+The `password_salt` field remains in the schema for compatibility and is stored as an empty string for bcrypt-generated hashes.
 
-SQLite database files are generated locally at runtime and excluded
-from version control through `.gitignore`.
+### Movie Database
+
+The movie catalog uses a local SQLite database populated from the MovieLens dataset and enriched movie metadata.
+
+The external dataset is configured using the `MOVIEMATCH_DATA_ROOT` environment variable.
+
+The application resolves the movie database from:
+
+`<dataset_root>/data/movies.db`
+
+Movie posters are loaded from paths associated with movie records, resolving relative paths against the dataset root.
+
+The dataset and poster assets are stored outside the source-code repository.
+
+### Current Database Configuration
+
+The integrated application currently initializes the user repository using its default local database configuration and the movie repository using the external MovieLens database.
+
+This separation must be considered when integrating features that associate user accounts with movie ratings, watchlists, or preferences.
+
+## Recommendation Engine
+
+MovieMatch is designed to provide content-based movie recommendations using movie features and similarity calculations.
+
+The planned user experience includes:
+
+- Favorite-genre selection.
+- Ratings for at least five popular movies.
+- Personalized recommendations after onboarding requirements are satisfied.
+- A Popular fallback while onboarding is incomplete.
+
+The recommendation components are developed separately from the GUI, allowing recommendation algorithms and database operations to be tested independently.
+
+Integration of the complete onboarding and recommendation workflow remains an upcoming development task.
 
 ## Data Flow
-
 
 ### User Registration
 
 1. The user enters a username and password in `RegisterWindow`.
-2. The interface verifies that the password confirmation matches.
-3. `AuthService` validates the username and password.
-4. The service checks whether the username already exists.
-5. bcrypt generates a random salt and hashes the password using a cost factor of 12.
-6. `UserRepository` stores the username and bcrypt hash in SQLite.
-7. The `password_salt` field is stored as an empty string for schema compatibility.
-8. The interface displays a success message or an appropriate error.
+2. The interface validates password confirmation.
+3. `AuthService` validates the submitted credentials.
+4. `UserRepository` checks for existing usernames.
+5. bcrypt generates a salt and hashes the password.
+6. The repository stores the account information in SQLite.
+7. The interface displays the appropriate result.
 
 ### User Login
 
 1. The user enters credentials in `LoginWindow`.
-2. `AuthService` retrieves the corresponding user through `UserRepository`.
+2. `AuthService` retrieves the corresponding user.
 3. bcrypt verifies the entered password against the stored hash.
 4. Successful authentication returns the corresponding `User` object.
 5. `LoginWindow` emits `login_successful(user)`.
-6. `main.py` opens `AccountWindow` for the authenticated user.
-7. Invalid credentials produce an error handled by the interface.
+6. `main.py` opens `CatalogWindow`.
+7. The user can browse movies or access account management.
+
+### Movie Catalog Search
+
+1. The user enters a search term or selects a genre.
+2. `CatalogWindow` requests matching movies from `MovieRepository`.
+3. The repository queries the SQLite movie database.
+4. Matching movie records are returned.
+5. `CatalogWindow` creates a `MovieCard` for each result.
+6. Each card displays the available movie information and poster.
+7. Pagination allows the user to browse additional results.
+
+### Movie Detail Selection
+
+1. The user clicks a `MovieCard`.
+2. The card emits `movie_selected(movie_id)`.
+3. `CatalogWindow` forwards the selection signal.
+4. `main.py` calls `MovieDetailWindow.show_movie(movie_id)`.
+5. `CatalogService` retrieves the movie through `MovieRepository`.
+6. The detail window displays metadata and the associated poster.
+7. Missing metadata and unavailable posters are handled gracefully.
 
 ### Account Deletion
 
-1. The authenticated user opens the account-management interface.
-2. The user enters their password and selects "Delete Account".
+1. The user opens `AccountWindow`.
+2. The user enters their password and requests account deletion.
 3. A confirmation dialog warns that deletion is permanent.
-4. If the user confirms, `AccountWindow` calls `AuthService.delete_account()`.
-5. `AuthService` retrieves the user and verifies the password using bcrypt.
-6. `UserRepository` deletes the corresponding user record from SQLite.
-7. Associated records are removed according to the database's cascading deletion constraints.
-8. The interface displays a success message and emits `account_deleted`.
-9. `main.py` returns the application to `LoginWindow`.
+4. `AuthService` verifies the user's credentials.
+5. `UserRepository` deletes the account record.
+6. Related records are removed according to applicable database constraints.
+7. The application returns to the login screen.
 
 ### User Logout
 
-1. The authenticated user selects "Log Out" in `AccountWindow`.
-2. The window emits `logout_requested`.
-3. `main.py` closes the account-management window and returns to `LoginWindow`.
-4. The user must authenticate again to access the account-management interface.
+1. The user selects **Log Out** in `AccountWindow`.
+2. The account window emits `logout_requested`.
+3. `main.py` hides the catalog and movie-detail windows.
+4. The application returns to `LoginWindow`.
+5. Authentication is required to access the application again.
 
+## Exception Handling
 
-### Exception Handling
+Expected application errors are handled using Python `try`/`except` blocks.
 
-Expected errors are handled using Python `try`/`except` blocks.
+The repository layer handles database-related errors and converts them into application-level exceptions where appropriate.
 
-Database constraint and SQLite errors are handled by the repository layer and converted into application-level exceptions when appropriate. The service layer validates user input and authentication. The PyQt6 interface catches these exceptions and displays user-friendly messages instead of allowing the application to terminate unexpectedly.
+The service layer validates operations and coordinates business logic.
+
+The PyQt6 interface displays user-friendly error messages through dialogs rather than allowing expected failures to terminate the application.
+
+Missing movie metadata and unavailable poster files are handled without interrupting normal catalog navigation.
+
+## Testing and Continuous Integration
+
+MovieMatch uses pytest for automated testing and pytest-qt for GUI interaction testing.
+
+Tests cover authentication, repositories, services, catalog behavior, movie-detail display, poster loading, and GUI navigation.
+
+GitLab CI automatically runs the test suite using a Python 3.14 Docker environment.
+
+The CI configuration installs application and development dependencies, provides required Linux libraries for PyQt6, and uses the `QT_QPA_PLATFORM=offscreen` setting to support headless GUI tests.
+
+The automated suite is executed with:
+
+`python -m pytest -q`
+
+The CI pipeline helps detect regressions before new features are merged into the main branch.
