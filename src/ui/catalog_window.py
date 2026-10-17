@@ -18,6 +18,7 @@ from src.ui.movie_card import MovieCard
 
 class CatalogWindow(QWidget):
     open_account = pyqtSignal()
+    movie_selected = pyqtSignal(int)
 
     def __init__(
         self,
@@ -165,6 +166,11 @@ class CatalogWindow(QWidget):
                     movie,
                     dataset_root=self.dataset_root,
                 )
+
+                card.movie_selected.connect(
+                    self.movie_selected.emit
+                )
+
                 self.results_layout.addWidget(card)
 
             self.results_layout.addStretch()

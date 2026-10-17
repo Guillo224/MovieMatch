@@ -7,17 +7,20 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
 )
 from PyQt6.QtGui import QPixmap
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, pyqtSignal
 
 from src.models.movie import Movie
 
 
 class MovieCard(QWidget):
+    movie_selected = pyqtSignal(int)
+
     def __init__(
         self,
         movie: Movie,
         dataset_root: str | Path = ".",
     ):
+
         super().__init__()
 
         self.movie = movie
@@ -90,3 +93,17 @@ class MovieCard(QWidget):
         layout.addLayout(details)
 
         self.setLayout(layout)
+
+        # Make the card and its labels respond to selection.
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        for label in self.findChildren(QLabel):
+            label.setAttribute(
+                Qt.WidgetAttribute.WA_TransparentForMouseEvents,
+                True,
+            )
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.movie_selected.emit(self.movie.movie_id)
+
+        super().mousePressEvent(event)

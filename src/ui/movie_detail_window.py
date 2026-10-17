@@ -5,7 +5,17 @@ Opens when the user picks a movie in the Catalog. It asks CatalogService
 for the full Movie and only displays it, with no SQL or search logic.
 """
 
-from PyQt6.QtWidgets import QWidget, QLabel, QVBoxLayout, QMessageBox
+from pathlib import Path
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QPixmap
+from PyQt6.QtWidgets import (
+    QWidget,
+    QLabel,
+    QVBoxLayout,
+    QHBoxLayout,
+    QMessageBox,
+)
 
 from src.database.errors import DatabaseError, RecordNotFoundError
 from src.models.movie import Movie
@@ -13,13 +23,18 @@ from src.services.catalog_service import CatalogService
 
 
 class MovieDetailWindow(QWidget):
-    def __init__(self, catalog_service: CatalogService):
+    def __init__(
+        self,
+        catalog_service: CatalogService,
+        dataset_root: str | Path = ".",
+    ):
         super().__init__()
 
         self._service = catalog_service
+        self.dataset_root = Path(dataset_root)
 
         self.setWindowTitle("MovieMatch - Movie details")
-        self.setMinimumWidth(450)
+        self.setMinimumWidth(650)
 
         self._build_widgets()
         self._build_layout()
@@ -42,18 +57,54 @@ class MovieDetailWindow(QWidget):
         self.synopsis_label = QLabel()
         self.synopsis_label.setWordWrap(True)
 
+        self.poster_label = QLabel()
+        self.poster_label.setFixedSize(200, 300)
+        self.poster_label.setAlignment(
+            Qt.AlignmentFlag.AlignCenter
+        )
+
     def _build_layout(self):
-        layout = QVBoxLayout()
-        layout.addWidget(self.title_label)
-        layout.addWidget(self.info_label)
-        layout.addWidget(self.genres_label)
-        layout.addWidget(self.cast_label)
-        layout.addWidget(QLabel("Synopsis:"))
-        layout.addWidget(self.synopsis_label)
-        # Push everything to the top when the window is taller than needed.
-        layout.addStretch()
+        layout = QHBoxLayout()
+
+        details_layout = QVBoxLayout()
+        details_layout.addWidget(self.title_label)
+        details_layout.addWidget(self.info_label)
+        details_layout.addWidget(self.genres_label)
+        details_layout.addWidget(self.cast_label)
+        details_layout.addWidget(QLabel("Synopsis:"))
+        details_layout.addWidget(self.synopsis_label)
+        details_layout.addStretch()
+
+        layout.addWidget(self.poster_label)
+        layout.addLayout(details_layout, 1)
 
         self.setLayout(layout)
+
+    def _load_poster(self, movie: Movie):
+        self.poster_label.clear()
+
+        poster_path = getattr(movie, "poster_path", None)
+
+        if poster_path:
+            full_path = Path(poster_path)
+
+            if not full_path.is_absolute():
+                full_path = self.dataset_root / full_path
+
+            pixmap = QPixmap(str(full_path))
+
+            if not pixmap.isNull():
+                self.poster_label.setPixmap(
+                    pixmap.scaled(
+                        200,
+                        300,
+                        Qt.AspectRatioMode.KeepAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation,
+                    )
+                )
+                return
+
+        self.poster_label.setText("No Poster")
 
     # ---------- showing a movie ----------
 
@@ -86,7 +137,7 @@ class MovieDetailWindow(QWidget):
         self.genres_label.setText("Genres: " + (", ".join(movie.genres) or "Not available"))
         self.cast_label.setText("Cast: " + (", ".join(movie.cast_names) or "Not available"))
         self.synopsis_label.setText(movie.synopsis or "No synopsis available.")
-
+        self._load_poster(movie)
     @staticmethod
     def _format_info(movie):
         # Example: "1995  ·  ★ 3.9 (1,000 ratings)"
