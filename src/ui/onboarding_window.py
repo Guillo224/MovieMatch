@@ -88,6 +88,11 @@ class OnboardingWindow(QWidget):
             if checkbox.isChecked()
         ]
 
+    def reset_selection(self):
+        """Clear all selected genres."""
+        for checkbox in self.genre_checkboxes.values():
+            checkbox.setChecked(False)
+
     def _continue_onboarding(self):
         selected = self.get_selected_genres()
 

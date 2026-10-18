@@ -74,3 +74,14 @@ def test_browse_catalog_signal(qtbot):
         window.browse_requested, timeout=1000
     ):
         window.browse_button.click()
+
+def test_reset_selection(qtbot):
+    window = OnboardingWindow(["Action", "Drama"])
+    qtbot.addWidget(window)
+
+    window.genre_checkboxes["Action"].setChecked(True)
+    window.genre_checkboxes["Drama"].setChecked(True)
+
+    window.reset_selection()
+
+    assert window.get_selected_genres() == []

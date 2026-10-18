@@ -15,7 +15,7 @@ from src.ui.register_window import RegisterWindow
 from src.ui.account_window import AccountWindow
 from src.ui.catalog_window import CatalogWindow
 from src.ui.movie_detail_window import MovieDetailWindow
-
+from src.ui.onboarding_window import OnboardingWindow
 
 def main():
     app = QApplication(sys.argv)
@@ -42,8 +42,12 @@ def main():
         dataset_root=dataset_root,
     )
 
+    # Initialize application windows.
     login_window = LoginWindow(auth_service)
     register_window = RegisterWindow(auth_service)
+
+    available_genres = movie_repository.get_all_genres()
+    onboarding_window = OnboardingWindow(available_genres)
     catalog_window = CatalogWindow(
         movie_repository,
         dataset_root=dataset_root,
@@ -72,6 +76,19 @@ def main():
 
         register_window.hide()
         login_window.show()
+        onboarding_window.hide()
+
+    def show_home(user):
+        nonlocal current_user
+
+        current_user = user
+
+        if user.onboarding_complete:
+            show_catalog()
+        else:
+            login_window.hide()
+            register_window.hide()
+            onboarding_window.show()
 
     def show_catalog(user=None):
         nonlocal current_user
@@ -88,6 +105,7 @@ def main():
 
         login_window.hide()
         register_window.hide()
+        onboarding_window.hide()
 
         catalog_window.setWindowTitle(
             f"MovieMatch - Welcome, {current_user.username}"
@@ -119,17 +137,25 @@ def main():
     login_window.open_register.connect(
         show_register
     )
+
     login_window.login_successful.connect(
-        show_catalog
+        show_home
     )
+
     register_window.back_to_login.connect(
         show_login
     )
+
     catalog_window.open_account.connect(
         show_account
     )
+
     catalog_window.movie_selected.connect(
         detail_window.show_movie
+    )
+
+    onboarding_window.browse_requested.connect(
+        show_catalog
     )
 
     login_window.show()
