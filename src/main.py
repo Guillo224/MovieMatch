@@ -7,6 +7,8 @@ from PyQt6.QtWidgets import QApplication
 
 from src.database.user_repository import UserRepository
 from src.database.movie_repository import MovieRepository
+from src.database.favorite_genre_repository import FavoriteGenreRepository
+
 from src.services.auth_service import AuthService
 from src.services.catalog_service import CatalogService
 
@@ -29,6 +31,7 @@ def main():
 
     # Initialize authentication and movie data services.
     user_repository = UserRepository()
+    favorite_genre_repository = FavoriteGenreRepository()
     auth_service = AuthService(user_repository)
 
     movie_repository = MovieRepository(
@@ -47,7 +50,9 @@ def main():
     register_window = RegisterWindow(auth_service)
 
     available_genres = movie_repository.get_all_genres()
+
     onboarding_window = OnboardingWindow(available_genres)
+
     catalog_window = CatalogWindow(
         movie_repository,
         dataset_root=dataset_root,
@@ -66,6 +71,7 @@ def main():
 
         # End the session and close authenticated windows.
         current_user = None
+
         catalog_window.hide()
         detail_window.hide()
 
@@ -76,7 +82,9 @@ def main():
 
         register_window.hide()
         login_window.show()
+
         onboarding_window.hide()
+        onboarding_window.reset_selection()
 
     def show_home(user):
         nonlocal current_user
@@ -86,6 +94,14 @@ def main():
         if user.onboarding_complete:
             show_catalog()
         else:
+            saved_genres = (
+                favorite_genre_repository.get_user_favorite_genres(
+                    user.user_id
+                )
+            )
+
+            onboarding_window.set_selected_genres(saved_genres)
+
             login_window.hide()
             register_window.hide()
             onboarding_window.show()
@@ -133,6 +149,17 @@ def main():
         catalog_window.hide()
         account_window.show()
 
+    def save_favorite_genres(genres):
+        if current_user is None:
+            return
+
+        favorite_genre_repository.save_user_favorite_genres(
+            current_user.user_id,
+            genres,
+        )
+
+        print("Favorite genres saved:", genres)
+
     # Connect authentication and window navigation signals.
     login_window.open_register.connect(
         show_register
@@ -156,6 +183,10 @@ def main():
 
     onboarding_window.browse_requested.connect(
         show_catalog
+    )
+
+    onboarding_window.genres_selected.connect(
+       save_favorite_genres
     )
 
     login_window.show()

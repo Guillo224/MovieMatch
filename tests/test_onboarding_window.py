@@ -85,3 +85,18 @@ def test_reset_selection(qtbot):
     window.reset_selection()
 
     assert window.get_selected_genres() == []
+
+def test_restore_selected_genres(qtbot):
+    window = OnboardingWindow(
+        ["Action", "Comedy", "Drama"]
+    )
+    qtbot.addWidget(window)
+
+    window.genre_checkboxes["Comedy"].setChecked(True)
+
+    window.set_selected_genres(["Action", "Drama"])
+
+    assert window.get_selected_genres() == [
+        "Action",
+        "Drama",
+    ]

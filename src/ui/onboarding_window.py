@@ -105,3 +105,10 @@ class OnboardingWindow(QWidget):
             return
 
         self.genres_selected.emit(selected)
+
+    def set_selected_genres(self, genres: list[str]):
+        """Restore a user's previously saved favorite genres."""
+        selected = set(genres)
+
+        for genre, checkbox in self.genre_checkboxes.items():
+            checkbox.setChecked(genre in selected)
