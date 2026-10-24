@@ -1,4 +1,3 @@
-
 import os
 import sys
 from pathlib import Path
@@ -7,8 +6,12 @@ from PyQt6.QtWidgets import QApplication
 
 from src.database.user_repository import UserRepository
 from src.database.movie_repository import MovieRepository
+from src.database.rating_repository import RatingRepository
+from src.database.watchlist_repository import WatchlistRepository
 from src.services.auth_service import AuthService
 from src.services.catalog_service import CatalogService
+from src.services.rating_service import RatingService
+from src.services.watchlist_service import WatchlistService
 
 from src.ui.login_window import LoginWindow
 from src.ui.register_window import RegisterWindow
@@ -27,19 +30,29 @@ def main():
 
     movie_db_path = dataset_root / "data" / "movies.db"
 
-    # Initialize authentication and movie data services.
-    user_repository = UserRepository()
+    # Every repository uses the same database file, so users, movies,
+    # ratings and watchlists always stay together.
+    user_repository = UserRepository(db_path=str(movie_db_path))
     auth_service = AuthService(user_repository)
 
     movie_repository = MovieRepository(
         db_path=str(movie_db_path)
     )
 
-    # Here both catalog and the detail window go through CatalogService
+    rating_service = RatingService(
+        RatingRepository(db_path=str(movie_db_path))
+    )
+    watchlist_service = WatchlistService(
+        WatchlistRepository(db_path=str(movie_db_path))
+    )
+
+    # Both the catalog and the detail window go through CatalogService.
     catalog_service = CatalogService(movie_repository)
     detail_window = MovieDetailWindow(
         catalog_service,
         dataset_root=dataset_root,
+        rating_service=rating_service,
+        watchlist_service=watchlist_service,
     )
 
     login_window = LoginWindow(auth_service)
@@ -62,6 +75,7 @@ def main():
 
         # End the session and close authenticated windows.
         current_user = None
+        detail_window.set_user(None)
         catalog_window.hide()
         detail_window.hide()
 
@@ -82,6 +96,9 @@ def main():
         if current_user is None:
             show_login()
             return
+
+        # The detail window needs to know who is rating and saving movies.
+        detail_window.set_user(current_user.user_id)
 
         if account_window is not None:
             account_window.hide()
