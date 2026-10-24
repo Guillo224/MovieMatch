@@ -1,4 +1,4 @@
-# GUI tests for the Movie detail window (issue #12).
+# GUI tests for the Movie detail window (issues #12 and #22).
 # The Catalog window from main has its own tests in test_catalog_window.py.
 
 import os
@@ -15,9 +15,14 @@ QtWidgets = pytest.importorskip("PyQt6.QtWidgets")
 from db.db_init import get_connection
 from src.database.errors import DatabaseConnectionError
 from src.database.movie_repository import MovieRepository
+from src.database.rating_repository import RatingRepository
+from src.database.user_repository import UserRepository
+from src.database.watchlist_repository import WatchlistRepository
 from src.models.movie import Movie
 from src.services.catalog_service import CatalogService
-from src.ui.movie_detail_window import MovieDetailWindow
+from src.services.rating_service import RatingService
+from src.services.watchlist_service import WatchlistService
+from src.ui.movie_detail_window import MovieDetailWindow, RATING_CHOICES
 
 
 @pytest.fixture(scope="module")
@@ -185,3 +190,122 @@ def test_detail_window_clears_previous_poster(app, service, tmp_path):
     assert detail.poster_label.pixmap().isNull()
 
     detail.close()
+
+
+# ---------- rating and watchlist integration (issue #22) ----------
+# These use the real services and repositories on a temporary database,
+# so they check the window, the logic layer and SQLite working together.
+
+
+@pytest.fixture
+def user_id(service, tmp_path):
+    # Same file the service fixture created, plus a user to rate with.
+    user = UserRepository(tmp_path / "test_movies.db").create_user("pablo", "hash", "salt")
+    return user.user_id
+
+
+def make_window(service, db_path, user_id):
+    # Fresh repositories and services every time, like a new app session.
+    detail = MovieDetailWindow(
+        service,
+        rating_service=RatingService(RatingRepository(db_path)),
+        watchlist_service=WatchlistService(WatchlistRepository(db_path)),
+    )
+    detail.set_user(user_id)
+    return detail
+
+
+def pick_rating(detail, value):
+    detail.rating_combo.setCurrentIndex(detail.rating_combo.findData(value))
+    detail.rate_button.click()
+
+
+def test_rating_choices_use_half_star_scale(app, service, tmp_path, user_id):
+    detail = make_window(service, tmp_path / "test_movies.db", user_id)
+
+    values = [detail.rating_combo.itemData(i) for i in range(detail.rating_combo.count())]
+    assert values == RATING_CHOICES
+    assert values == [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0]
+
+    detail.close()
+
+
+def test_controls_are_disabled_without_a_user(app, service, tmp_path, user_id):
+    detail = make_window(service, tmp_path / "test_movies.db", user_id)
+    detail.set_user(None)
+    detail.show_movie(1)
+
+    assert not detail.rate_button.isEnabled()
+    assert not detail.watchlist_button.isEnabled()
+    assert detail.user_rating_label.text() == "Log in to rate this movie."
+
+    detail.close()
+
+
+def test_user_can_submit_and_update_a_rating(app, service, tmp_path, user_id):
+    db_path = tmp_path / "test_movies.db"
+    detail = make_window(service, db_path, user_id)
+    detail.show_movie(1)
+
+    assert detail.user_rating_label.text() == "You haven't rated this movie yet."
+
+    pick_rating(detail, 3.5)
+    assert detail.user_rating_label.text() == "Your rating: 3.5 ★"
+
+    # Rating the same movie again updates it instead of adding a second one.
+    pick_rating(detail, 4.5)
+    assert detail.user_rating_label.text() == "Your rating: 4.5 ★"
+    assert RatingRepository(db_path).get_rating(user_id, 1).rating == 4.5
+
+    detail.close()
+
+
+def test_rating_without_a_choice_shows_a_warning(app, service, tmp_path, user_id, messages):
+    detail = make_window(service, tmp_path / "test_movies.db", user_id)
+    detail.show_movie(1)
+
+    detail.rate_button.click()
+
+    assert messages == [("No rating selected", "Choose a rating from 0.5 to 5.0 first.")]
+
+    detail.close()
+
+
+def test_user_can_add_and_remove_from_watchlist(app, service, tmp_path, user_id):
+    db_path = tmp_path / "test_movies.db"
+    detail = make_window(service, db_path, user_id)
+    detail.show_movie(2)
+
+    assert detail.watchlist_button.text() == "Add to Watchlist"
+
+    detail.watchlist_button.click()
+    assert detail.watchlist_button.text() == "Remove from Watchlist"
+    assert WatchlistRepository(db_path).is_in_watchlist(user_id, 2)
+
+    detail.watchlist_button.click()
+    assert detail.watchlist_button.text() == "Add to Watchlist"
+    assert not WatchlistRepository(db_path).is_in_watchlist(user_id, 2)
+
+    detail.close()
+
+
+def test_rating_and_watchlist_persist_in_a_new_session(app, service, tmp_path, user_id):
+    db_path = tmp_path / "test_movies.db"
+
+    first = make_window(service, db_path, user_id)
+    first.show_movie(1)
+    pick_rating(first, 4.0)
+    first.watchlist_button.click()
+    first.close()
+
+    # Brand new window, services and repositories: nothing is shared in
+    # memory, so the data can only come from the .db file. The full
+    # two-process restart is covered in test_persistence_restart.py.
+    second = make_window(service, db_path, user_id)
+    second.show_movie(1)
+
+    assert second.user_rating_label.text() == "Your rating: 4.0 ★"
+    assert second.rating_combo.currentData() == 4.0
+    assert second.watchlist_button.text() == "Remove from Watchlist"
+
+    second.close()
