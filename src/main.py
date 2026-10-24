@@ -35,7 +35,7 @@ def main():
         db_path=str(movie_db_path)
     )
 
-    # Share the movie repository with the detail service.
+    # Here both catalog and the detail window go through CatalogService
     catalog_service = CatalogService(movie_repository)
     detail_window = MovieDetailWindow(
         catalog_service,
@@ -45,7 +45,7 @@ def main():
     login_window = LoginWindow(auth_service)
     register_window = RegisterWindow(auth_service)
     catalog_window = CatalogWindow(
-        movie_repository,
+        catalog_service,
         dataset_root=dataset_root,
     )
 

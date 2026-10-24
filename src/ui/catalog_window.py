@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import (
     QMessageBox,
 )
 
-from src.database.movie_repository import MovieRepository
+from src.services.catalog_service import CatalogService, PAGE_SIZE
 from src.ui.movie_card import MovieCard
 
 class CatalogWindow(QWidget):
@@ -22,15 +22,17 @@ class CatalogWindow(QWidget):
 
     def __init__(
         self,
-        movie_repository: MovieRepository,
+        catalog_service: CatalogService,
         dataset_root: str | Path = ".",
     ):
         super().__init__()
-
-        self.movie_repository = movie_repository
+        
+        # The window only talks to the service layer, never to the repository
+        self.catalog_service = catalog_service
         self.dataset_root = Path(dataset_root)
-
-        self.page_size = 50
+        
+        # Same page size the service uses, so both always agree
+        self.page_size = PAGE_SIZE
         self.current_page = 0
 
         self.setWindowTitle("MovieMatch - Movie Catalog")
@@ -119,7 +121,7 @@ class CatalogWindow(QWidget):
 
     def load_genres(self):
         try:
-            genres = self.movie_repository.get_all_genres()
+            genres = self.catalog_service.get_genres()
 
             for genre in genres:
                 self.genre_filter.addItem(genre, genre)
@@ -144,11 +146,13 @@ class CatalogWindow(QWidget):
         genre = self.genre_filter.currentData()
 
         try:
-            movies = self.movie_repository.search_movies(
+            
+            # The service counts pages from 1, the window counts from 0
+            movies = self.catalog_service.search(
                 title=title,
                 genre=genre,
-                limit=self.page_size,
-                offset=self.current_page * self.page_size,
+                page=self.current_page + 1,
+                page_size=self.page_size,
             )
 
             self.clear_results()
