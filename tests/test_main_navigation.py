@@ -1,4 +1,3 @@
-
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -8,6 +7,7 @@ from PyQt6.QtWidgets import QApplication
 
 from src.ui.catalog_window import CatalogWindow
 from src.ui.account_window import AccountWindow
+from src.services.catalog_service import CatalogService
 
 
 @pytest.fixture(scope="module")
@@ -26,7 +26,7 @@ def test_catalog_account_button_emits_signal(app, tmp_path, monkeypatch):
         def search_movies(self, **kwargs):
             return []
 
-    window = CatalogWindow(FakeMovieRepository(), dataset_root=tmp_path)
+    window = CatalogWindow(CatalogService(FakeMovieRepository()), dataset_root=tmp_path)
 
     received = []
     window.open_account.connect(lambda: received.append(True))
