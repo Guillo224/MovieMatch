@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import QApplication, QLabel
 from src.models.movie import Movie
 from src.ui.catalog_window import CatalogWindow
 from src.ui.movie_card import MovieCard
+from src.services.catalog_service import CatalogService # For catalog testing
 
 
 @pytest.fixture(scope="module")
@@ -64,7 +65,7 @@ class FakeMovieRepository:
 @pytest.fixture
 def catalog(app):
     repository = FakeMovieRepository()
-    window = CatalogWindow(repository)
+    window = CatalogWindow(CatalogService(repository))
     yield window
     window.close()
 
