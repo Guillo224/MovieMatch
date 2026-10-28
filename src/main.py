@@ -14,6 +14,7 @@ from src.services.auth_service import AuthService
 from src.services.catalog_service import CatalogService
 from src.services.rating_service import RatingService
 from src.services.watchlist_service import WatchlistService
+from src.services.onboarding_service import OnboardingService
 
 from src.ui.login_window import LoginWindow
 from src.ui.register_window import RegisterWindow
@@ -21,6 +22,10 @@ from src.ui.account_window import AccountWindow
 from src.ui.catalog_window import CatalogWindow
 from src.ui.movie_detail_window import MovieDetailWindow
 from src.ui.onboarding_window import OnboardingWindow
+
+from src.ui.movie_rating_onboarding_window import (
+    MovieRatingOnboardingWindow,
+)
 
 def main():
     app = QApplication(sys.argv)
@@ -46,9 +51,17 @@ def main():
         db_path=str(movie_db_path)
     )
 
-    rating_service = RatingService(
-        RatingRepository(db_path=str(movie_db_path))
+    rating_repository = RatingRepository(
+        db_path=str(movie_db_path)
     )
+
+    rating_service = RatingService(rating_repository)
+
+    onboarding_service = OnboardingService(
+        rating_service,
+        rating_repository,
+    )
+
     watchlist_service = WatchlistService(
         WatchlistRepository(db_path=str(movie_db_path))
     )
@@ -67,8 +80,16 @@ def main():
     register_window = RegisterWindow(auth_service)
 
     available_genres = movie_repository.get_all_genres()
-
+    
     onboarding_window = OnboardingWindow(available_genres)
+    popular_movies = movie_repository.get_popular_movies(
+        limit=20
+    )
+
+    rating_onboarding_window = MovieRatingOnboardingWindow(
+        popular_movies,
+        dataset_root=dataset_root,
+    )
 
     catalog_window = CatalogWindow(
         catalog_service,
@@ -92,6 +113,10 @@ def main():
         detail_window.set_user(None)
         catalog_window.hide()
         detail_window.hide()
+
+        catalog_window.reset_catalog()
+        rating_onboarding_window.set_saved_ratings({})
+        rating_onboarding_window.hide()
 
         if account_window is not None:
             account_window.hide()
@@ -143,6 +168,7 @@ def main():
         login_window.hide()
         register_window.hide()
         onboarding_window.hide()
+        rating_onboarding_window.hide()
 
         catalog_window.setWindowTitle(
             f"MovieMatch - Welcome, {current_user.username}"
@@ -170,6 +196,88 @@ def main():
         catalog_window.hide()
         account_window.show()
 
+    def show_rating_onboarding():
+        if current_user is None:
+            show_login()
+            return
+
+        saved_ratings = {
+            rating.movie_id: rating.rating
+            for rating in rating_service.get_user_ratings(
+                current_user.user_id
+            )
+        }
+
+        rating_onboarding_window.set_saved_ratings(
+            saved_ratings
+        )
+
+        onboarding_window.hide()
+        login_window.hide()
+        register_window.hide()
+
+        count = onboarding_service.get_rating_count(
+            current_user.user_id
+        )
+
+        rating_onboarding_window.progress_label.setText(
+            f"Movies rated: {min(count, 5)} / 5"
+        )
+        rating_onboarding_window.show()
+
+    def submit_onboarding_ratings(ratings):
+        if current_user is None:
+            show_login()
+            return
+
+        count = onboarding_service.save_ratings(
+            current_user.user_id,
+            ratings,
+        )
+
+        rating_onboarding_window.progress_label.setText(
+            f"Movies rated: {min(count, 5)} / 5"
+        )
+
+        # Retrieve the user's saved favorite genres.
+        saved_genres = (
+            favorite_genre_repository.get_user_favorite_genres(
+                current_user.user_id
+            )
+        )
+
+        # FR-08: Both requirements must be satisfied.
+        has_selected_genres = bool(saved_genres)
+
+        has_rated_five_movies = (
+            onboarding_service.has_completed_ratings(
+                current_user.user_id
+            )
+        )
+
+        if has_selected_genres and has_rated_five_movies:
+            user_repository.set_onboarding_complete(
+                current_user.user_id
+            )
+
+            show_catalog()
+
+    def remove_onboarding_rating(movie_id):
+        if current_user is None:
+            show_login()
+            return
+
+        count = onboarding_service.remove_rating(
+            current_user.user_id,
+            movie_id,
+        )
+
+        rating_onboarding_window.clear_movie_rating(movie_id)
+
+        rating_onboarding_window.progress_label.setText(
+            f"Movies rated: {min(count, 5)} / 5"
+        )
+
     def save_favorite_genres(genres):
         if current_user is None:
             return
@@ -179,7 +287,9 @@ def main():
             genres,
         )
 
+        show_rating_onboarding()
         print("Favorite genres saved:", genres)
+
 
     # Connect authentication and window navigation signals.
     login_window.open_register.connect(
@@ -208,6 +318,14 @@ def main():
 
     onboarding_window.genres_selected.connect(
        save_favorite_genres
+    )
+
+    rating_onboarding_window.ratings_submitted.connect(
+       submit_onboarding_ratings
+    )
+
+    rating_onboarding_window.rating_removal_requested.connect(
+        remove_onboarding_rating
     )
 
     login_window.show()

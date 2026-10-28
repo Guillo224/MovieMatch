@@ -221,3 +221,21 @@ class CatalogWindow(QWidget):
         if self.current_page > 0:
             self.current_page -= 1
             self.search_movies()
+    
+    def reset_catalog(self):
+        """Restore the catalog to its default browsing state."""
+
+        # Prevent the controls from triggering searches while resetting.
+        self.search_input.blockSignals(True)
+        self.genre_filter.blockSignals(True)
+
+        # Restore the default search and genre.
+        self.search_input.clear()
+        self.genre_filter.setCurrentIndex(0)
+
+        # Re-enable the controls' signals.
+        self.search_input.blockSignals(False)
+        self.genre_filter.blockSignals(False)
+
+        # Return to the first page and reload default results.
+        self.new_search()
