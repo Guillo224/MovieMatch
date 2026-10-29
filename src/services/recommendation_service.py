@@ -5,6 +5,7 @@ Connects the recommendation engine (src/recommendation) with the
 repositories: it loads the eligible catalog once, builds the feature
 matrix, and ranks movies for a user (FR-05) or for a set of onboarding
 picks (FR-08). The math itself never touches the database.
+Issue #17 adds the Popular fallback for users without personalized results.
 """
 
 from src.database.movie_repository import MovieRepository
@@ -79,3 +80,24 @@ class RecommendationService:
             Recommendation(movie=self._movies[movie_id], score=score)
             for movie_id, score in ranked
         ]
+
+    def popular(self, n=10, exclude_ids=()):
+        """Top n most-rated eligible movies, as Recommendations without a score.
+
+        The fallback for users who cannot get personalized results yet
+        (FR-08). It reads straight from the repository and never builds the
+        feature matrix, so a new user sees results right away.
+        """
+        if n < 1:
+            raise ValueError("n must be at least 1.")
+
+        exclude_ids = set(exclude_ids)
+        # Ask for extra rows so n movies are left after removing the excluded ones.
+        movies = self.movie_repository.get_popular_movies(
+            limit=n + len(exclude_ids), min_ratings=self.min_ratings
+        )
+        return [
+            Recommendation(movie=movie)
+            for movie in movies
+            if movie.movie_id not in exclude_ids
+        ][:n]
