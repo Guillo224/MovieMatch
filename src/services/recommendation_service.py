@@ -5,12 +5,14 @@ Connects the recommendation engine (src/recommendation) with the
 repositories: it loads the eligible catalog once, builds the feature
 matrix, and ranks movies for a user (FR-05) or for a set of onboarding
 picks (FR-08). The math itself never touches the database.
-Issue #17 adds the Popular fallback for users without personalized results.
+Issue #17 adds the Popular fallback for users without personalized results
+and get_recommendations, the single entry point for the GUI.
 """
 
 from src.database.movie_repository import MovieRepository
 from src.database.rating_repository import RatingRepository
-from src.models.recommendation import Recommendation
+from src.database.user_repository import UserRepository
+from src.models.recommendation import Recommendation, RecommendationResult
 from src.recommendation import (
     MIN_RATINGS,
     build_feature_matrix,
@@ -23,10 +25,13 @@ from src.recommendation import (
 
 class RecommendationService:
     def __init__(self, movie_repository: MovieRepository,
-                 rating_repository: RatingRepository, min_ratings=MIN_RATINGS):
+                 rating_repository: RatingRepository, min_ratings=MIN_RATINGS,
+                 user_repository: UserRepository | None = None):
         self.movie_repository = movie_repository
         self.rating_repository = rating_repository
         self.min_ratings = min_ratings
+        # Only needed by get_recommendations, to read onboarding_complete.
+        self.user_repository = user_repository
         # Built on first use and kept for the rest of the session (NFR-02).
         self._matrix = None
         self._movies = {}
@@ -54,6 +59,45 @@ class RecommendationService:
 
         self._movies = {movie.movie_id: movie for movie in movies}
         self._matrix = matrix
+
+    def get_recommendations(self, user_id, n=10):
+        """Recommendations for the GUI: personalized or the Popular fallback.
+
+        Follows the M2 design for FR-08: only users who finished onboarding
+        get personalized results; everyone else gets Popular. Movies the
+        user already rated are never returned, in either mode.
+        """
+        if n < 1:
+            raise ValueError("n must be at least 1.")
+        if self.user_repository is None:
+            # A wiring mistake in main.py, not something the user can fix.
+            raise RuntimeError("RecommendationService needs a user repository.")
+
+        user = self.user_repository.get_user_by_id(user_id)
+        if user is None:
+            raise ValueError("User not found.")
+
+        ratings = {
+            rating.movie_id: rating.rating
+            for rating in self.rating_repository.get_user_ratings(user_id)
+        }
+        rated_ids = set(ratings)
+
+        if not user.onboarding_complete:
+            return RecommendationResult(
+                personalized=False, items=self.popular(n, exclude_ids=rated_ids)
+            )
+
+        try:
+            items = self.recommend_from_ratings(ratings, n)
+        except ValueError:
+            # None of the rated movies can build a profile (for example, all
+            # of them are below the 50-ratings threshold). Popular is still
+            # a useful answer, so the GUI never shows an error here.
+            return RecommendationResult(
+                personalized=False, items=self.popular(n, exclude_ids=rated_ids)
+            )
+        return RecommendationResult(personalized=True, items=items)
 
     def recommend_for_user(self, user_id, n=10):
         # Recommendations from the ratings the user already saved.
