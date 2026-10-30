@@ -29,7 +29,7 @@ The engine sits in the business-logic layer. Nothing in this issue touches the G
 | `src/recommendation/profile.py` | User profile from a `{movie_id: rating}` dict | No |
 | `src/recommendation/similarity.py` | `cosine_scores()` and `top_n()` ranking | No |
 | `src/services/recommendation_service.py` | Loads the catalog through `MovieRepository` / `RatingRepository`, caches the matrix, returns results | Yes (loading only) |
-| `src/models/recommendation.py` | `Recommendation(movie, score)` dataclass returned to the GUI | No |
+| `src/models/recommendation.py` | `Recommendation(movie, score)` and `RecommendationResult(personalized, items)` dataclasses returned to the GUI | No |
 
 Only the service reads from the database, and it does so through the existing
 repositories (and therefore the shared `Database` class). The math works on
@@ -40,6 +40,67 @@ plain Python and NumPy objects, so the same pieces serve:
 - **FR-10 (week 10)**: `cosine_scores(matrix.vector_for(movie_id), matrix)` followed by
   `top_n(scores, matrix, n, exclude_ids={movie_id})`. No new math is needed;
   `test_movie_to_movie_similarity_reuses_the_same_pieces` already covers it.
+
+## GUI interface (issue #17)
+
+The Recommendations page (#25) needs only one call:
+
+```python
+result = recommendation_service.get_recommendations(user_id, n=10)
+```
+
+It returns a `RecommendationResult`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `personalized` | `bool` | `True`: ranked from the user's own ratings (FR-05). `False`: the Popular fallback (FR-08). |
+| `items` | `list[Recommendation]` | Best first. Can be shorter than `n` if the catalog runs out. |
+| `items[i].movie` | `Movie` | Everything a card needs: `title`, `release_year`, `poster_path`, `genres`, `avg_rating`, `synopsis`, `cast_names`. |
+| `items[i].score` | `float \| None` | Cosine similarity from 0.0 to 1.0 for personalized results; `None` for Popular. |
+
+**Which mode the user gets.** It follows the M2 design for FR-08: the service
+reads `users.onboarding_complete` from the database on every call.
+
+- `onboarding_complete` is false → Popular: the most-rated eligible movies
+  (`rating_count >= 50`). This path never builds the feature matrix, so it
+  answers right away.
+- `onboarding_complete` is true → personalized.
+- `onboarding_complete` is true, but none of the rated movies can build a
+  profile (all below the threshold or without a valid genre) → Popular, with
+  no error shown.
+- In every mode, movies the user already rated are never returned.
+
+The onboarding flow is in charge of setting `onboarding_complete` (favorite
+genres saved and five distinct movies rated). The service does not count
+ratings or read favorite genres: the profile comes only from saved ratings,
+as described in the M2 design.
+
+**Errors**, following the project's error contract:
+
+| Exception | When | Suggested UI |
+|---|---|---|
+| `ValueError` | `n < 1`, or the user does not exist | `QMessageBox.warning` |
+| `RuntimeError` | The catalog cannot be prepared, or the service was built without a `UserRepository` | `QMessageBox.critical` |
+
+**Wiring in `src/main.py`** (done by the GUI integration, not in #17):
+
+```python
+recommendation_service = RecommendationService(
+    movie_repository,
+    rating_repository,
+    user_repository=user_repository,
+)
+```
+
+Notes for the GUI:
+
+- Pass `user_id`, not a `User` object. The service reads
+  `onboarding_complete` fresh, so the result is right even if the `User` kept
+  in memory was loaded before onboarding finished.
+- The first personalized call builds the feature matrix (about 0.25 s on
+  ml-32m). Later calls reuse it. A loading state on the first call is enough.
+- `popular(n, exclude_ids)` is also public, if a page only needs the Popular
+  list.
 
 ## Feature vector
 
@@ -195,7 +256,10 @@ and Comedy and Romance are 1.0 / 10.5 ≈ 0.10 each.
 |---|---|
 | `tests/test_feature_vectors.py` | Vector dimension, 0/1 values, excluded genres, movies without valid genres removed, row order, validation errors, real-catalog check (18 dimensions) |
 | `tests/test_recommendation.py` | Weighted profile, cosine scores, rated movies excluded, Horror fan gets Horror movies, tie-breaker, reuse for FR-10 |
-| `tests/test_recommendation_service.py` | End-to-end on a temporary DB, ineligible movies (< 50 ratings) never recommended, onboarding without saved ratings, matrix cached, NFR-02 timing on the real DB |
+| `tests/test_recommendation_service.py` | End-to-end on a temporary DB, ineligible movies (< 50 ratings) never recommended, onboarding without saved ratings, matrix cached, `get_recommendations` in both modes, NFR-02 timing on the real DB |
+| `tests/test_recommendation_entry_point.py` | `get_recommendations` with mock repositories: mode chosen by `onboarding_complete`, rated movies excluded in every mode, fallback to Popular when no profile can be built, errors |
+| `tests/test_recommendation_popular.py` | `popular()` with mock repositories: order, no score, threshold, exclusions, no matrix built |
+| `tests/test_recommendation_models.py` | `Recommendation` and `RecommendationResult` defaults |
 
 The sample catalog is in `tests/conftest.py` (`sample_movies` fixture). No
 test depends on the real `ratings` table having data.
