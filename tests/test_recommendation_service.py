@@ -97,6 +97,39 @@ def test_empty_catalog_is_a_runtime_error(tmp_path):
         service.recommend_from_ratings({1: 5.0})
 
 
+# ---------- get_recommendations (issue #17) ----------
+# The GUI entry point on a real SQLite database: onboarding_complete is
+# read from the users table, ratings from the ratings table.
+
+@pytest.fixture
+def gui_service(db_path):
+    return RecommendationService(
+        MovieRepository(db_path), RatingRepository(db_path),
+        user_repository=UserRepository(db_path),
+    )
+
+
+def test_user_without_onboarding_gets_popular_from_the_database(gui_service, db_path):
+    user = UserRepository(db_path).create_user("newbie", "not-a-real-hash", "")
+    RatingRepository(db_path).rate_movie(user.user_id, 1, 4.0)  # Toy Story
+
+    result = gui_service.get_recommendations(user.user_id, n=3)
+
+    assert not result.personalized
+    # Most rated eligible movies, without the one the user already rated.
+    assert [item.movie.title for item in result.items] == ["Alien", "Heat", "The Shining"]
+
+
+def test_user_with_onboarding_gets_personalized_from_the_database(
+        gui_service, db_path, horror_fan_id):
+    UserRepository(db_path).set_onboarding_complete(horror_fan_id)
+
+    result = gui_service.get_recommendations(horror_fan_id, n=2)
+
+    assert result.personalized
+    assert [item.movie.title for item in result.items] == ["Alien", "Scream"]
+
+
 # ---------- NFR-02 on the real ml-32m catalog ----------
 # Runs on the real database when it's on this computer, skipped otherwise.
 
