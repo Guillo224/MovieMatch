@@ -64,7 +64,6 @@ class RegisterWindow(QWidget):
         layout.addWidget(self.password_input)
         layout.addWidget(self.confirm_password_input)
         layout.addWidget(self.register_button)
-        layout.addWidget(self.register_button)
         layout.addWidget(self.back_button)
 
         self.setLayout(layout)

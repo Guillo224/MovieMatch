@@ -71,3 +71,14 @@ CREATE TABLE IF NOT EXISTS watchlist (
 );
 
 CREATE INDEX IF NOT EXISTS idx_watchlist_movie_id ON watchlist (movie_id);
+
+
+-- user_favorite_genres: favorite genres selected during onboarding (FR-08).
+-- Genre names are stored directly because the MovieLens catalog may
+-- reside in a separate database from user accounts.
+CREATE TABLE IF NOT EXISTS user_favorite_genres (
+    user_id    INTEGER NOT NULL,
+    genre_name TEXT NOT NULL,
+    PRIMARY KEY (user_id, genre_name),
+    FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE
+);
