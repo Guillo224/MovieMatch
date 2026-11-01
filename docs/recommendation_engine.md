@@ -97,8 +97,10 @@ Notes for the GUI:
 - Pass `user_id`, not a `User` object. The service reads
   `onboarding_complete` fresh, so the result is right even if the `User` kept
   in memory was loaded before onboarding finished.
-- The first personalized call builds the feature matrix (about 0.25 s on
-  ml-32m). Later calls reuse it. A loading state on the first call is enough.
+- The first personalized call builds the feature matrix (about 0.22 s on
+  ml-32m). Later calls reuse it (about 1.2 ms), and Popular takes about 10 ms.
+  A loading state on the first call is enough. See
+  [performance_baseline.md](performance_baseline.md).
 - `popular(n, exclude_ids)` is also public, if a page only needs the Popular
   list.
 
@@ -130,7 +132,8 @@ All vectors are stacked into one NumPy matrix, `FeatureMatrix.vectors`
 (shape `movies × 18`, `uint8`). A second copy, `FeatureMatrix.normalized`, has
 each row scaled to length 1. The matrix is built **once**, the first time the
 service needs it, and stays in memory for the rest of the session. On ml-32m
-that takes about 0.25 s and uses about 2.3 MB.
+the first call, including loading the catalog, takes about 0.22 s, and the
+matrix uses about 2.3 MB.
 
 ### Validation (checklist item 4)
 
@@ -216,6 +219,12 @@ and Comedy and Romance are 1.0 / 10.5 ≈ 0.10 each.
   after the one-time load. `test_real_catalog_recommendations_are_fast` checks
   this against a generous 0.5 s bound. It only runs when `data/movies.db` is
   present.
+- The full `get_recommendations` call, including the database reads for the
+  user and their ratings, takes about 1.2 ms warm and 0.22 s cold. These
+  numbers come from `scripts/benchmark_recommendations.py`; the measurement,
+  environment and method are in
+  [performance_baseline.md](performance_baseline.md), the reference for #21
+  and #29.
 
 ## Known limitations of the prototype
 
