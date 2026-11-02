@@ -108,6 +108,31 @@ def test_unusable_ratings_fall_back_to_popular_without_rated_movies(sample_movie
     assert ids(result).isdisjoint(ratings)
 
 
+def test_no_personalized_items_left_falls_back_to_popular(sample_movies):
+    # Issue #20: the user rated every movie in the matrix (1-10), so no
+    # personalized item is left. Popular still has the eligible movies that
+    # are not in the matrix (no valid genre), most rated first.
+    ratings = {movie_id: 4.0 for movie_id in range(1, 11)}
+    service = make_service(sample_movies, ratings)
+
+    result = service.get_recommendations(USER_ID, n=10)
+
+    assert not result.personalized
+    assert [item.movie.movie_id for item in result.items] == [13, 11, 12]
+
+
+def test_everything_rated_returns_an_empty_popular_result(sample_movies):
+    # Issue #20: nothing left in either mode. The GUI gets an empty list
+    # marked as not personalized, never an error.
+    ratings = {movie.movie_id: 4.0 for movie in sample_movies}
+    service = make_service(sample_movies, ratings)
+
+    result = service.get_recommendations(USER_ID, n=10)
+
+    assert not result.personalized
+    assert result.items == []
+
+
 def test_broken_catalog_is_a_runtime_error(sample_movies):
     # No eligible movies at all: the matrix cannot be built.
     service = make_service([], HORROR_FAN)

@@ -94,10 +94,16 @@ class RecommendationService:
             # None of the rated movies can build a profile (for example, all
             # of them are below the 50-ratings threshold). Popular is still
             # a useful answer, so the GUI never shows an error here.
-            return RecommendationResult(
-                personalized=False, items=self.popular(n, exclude_ids=rated_ids)
-            )
-        return RecommendationResult(personalized=True, items=items)
+            items = []
+
+        if items:
+            return RecommendationResult(personalized=True, items=items)
+        # Also reached when the user already rated every movie in the matrix
+        # (issue #20): an empty "personalized" list would tell the GUI nothing.
+        # Popular can still have movies that are not in the matrix.
+        return RecommendationResult(
+            personalized=False, items=self.popular(n, exclude_ids=rated_ids)
+        )
 
     def recommend_for_user(self, user_id, n=10):
         # Recommendations from the ratings the user already saved.

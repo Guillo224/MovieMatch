@@ -68,6 +68,9 @@ reads `users.onboarding_complete` from the database on every call.
 - `onboarding_complete` is true, but none of the rated movies can build a
   profile (all below the threshold or without a valid genre) → Popular, with
   no error shown.
+- `onboarding_complete` is true, but no personalized movie is left because
+  the user already rated every movie in the matrix → Popular (#20). If that is
+  empty too, the result is `personalized=False` with an empty `items` list.
 - In every mode, movies the user already rated are never returned.
 
 The onboarding flow is in charge of setting `onboarding_complete` (favorite
@@ -97,10 +100,79 @@ Notes for the GUI:
 - Pass `user_id`, not a `User` object. The service reads
   `onboarding_complete` fresh, so the result is right even if the `User` kept
   in memory was loaded before onboarding finished.
-- The first personalized call builds the feature matrix (about 0.25 s on
-  ml-32m). Later calls reuse it. A loading state on the first call is enough.
+- The first personalized call builds the feature matrix (about 0.22 s on
+  ml-32m). Later calls reuse it (about 1.2 ms), and Popular takes about 10 ms.
+  A loading state on the first call is enough. See
+  [performance_baseline.md](performance_baseline.md).
 - `popular(n, exclude_ids)` is also public, if a page only needs the Popular
   list.
+
+## GUI data contract (#20)
+
+Checked on 2026-11-01 against the real ml-32m catalog (`data/movies.db`), in
+both modes, for a user who finished onboarding with five ratings and for a
+new user. Every item had a title and at least one genre, every `poster_path`
+that is set pointed to an existing file, scores were Python `float`s from 0.0
+to 1.0, Popular scores were `None`, and no movie appeared twice or came back
+after the user rated it.
+
+### What each item gives a card
+
+| Card element | Source | Always present? | What the GUI should do |
+|---|---|---|---|
+| Title | `movie.title` | Yes | Show as is. The year is not part of the title. |
+| Year | `movie.release_year` | No: `None` for 46 of 16,034 eligible movies | Leave the year out; don't show "None" or "(0)". |
+| Genres | `movie.genres` | Yes (sorted list, never empty on ml-32m) | Join with `", "`. May include `IMAX` or `(no genres listed)`, see below. |
+| Poster | `movie.poster_path` | No: `None` for 179 eligible movies | A path relative to the dataset root (`assets/posters/318.jpg`), not a URL. Resolve it against `dataset_root` like `MovieCard` does, and show a placeholder when it is `None`. |
+| Score | `item.score` | Only when `result.personalized` is true | `float` from 0.0 to 1.0. `None` for Popular, so check `result.personalized` (or `score is not None`) before formatting it. |
+| Synopsis | `movie.synopsis` | No: `None` for 176 eligible movies | Hide the field or show a short placeholder. |
+| Community rating | `movie.avg_rating` | Yes for eligible movies | MovieLens average, for display only. Not the user's rating, and not the score. |
+
+`MovieCard` already handles a missing poster ("No Poster") and empty genres
+("Unknown"). It does not show a score, so the Recommendations page has to add
+it if it wants one.
+
+### The list as a whole
+
+- **Order**: best first. Personalized items are sorted by score, ties by
+  popularity (see *Similarity and ranking*). Popular items are sorted by
+  number of ratings.
+- **Length**: up to `n`. It can be shorter, and it can be empty, when the user
+  has rated almost every eligible movie. An empty list always comes with
+  `personalized=False`, so the page only needs one "nothing to show" message.
+- **Ties**: on ml-32m, many items in a row can have exactly the same score
+  (the top 3 for the onboarding user above all scored 0.9217). If the page
+  shows scores, equal numbers next to each other are expected, not a bug.
+- **Score 0.0**: with a large `n`, the end of a personalized list can contain
+  movies with score 0.0 (no genre in common with the user). With `n=20000`,
+  the onboarding user above got 14,668 items with a score above 0.0 before
+  the first 0.0 (1,274 of the 15,942 items scored 0.0), so the default `n=10`
+  is far from it. See *No minimum score* below.
+
+### Small catalog
+
+- **No eligible movies at all**: personalized mode raises `RuntimeError`
+  (the matrix cannot be built), and Popular returns an empty list.
+- **Fewer eligible movies than `n`**: both modes return fewer items.
+- **User rated every movie in the matrix**: falls back to Popular, which can
+  still contain eligible movies outside the matrix (see next section).
+
+### `IMAX` and `(no genres listed)`: a UI decision
+
+`movie.genres` comes straight from the catalog. The engine ignores `IMAX` and
+`(no genres listed)` when it builds vectors, but the service does **not**
+remove them from `movie.genres`. That way a movie shows the same genres on
+the Recommendations page as in the catalog and the detail window.
+
+- 172 eligible movies have `IMAX` among other genres, including popular ones
+  such as *The Dark Knight*, *Inception*, *Apollo 13* and *The Lion King*.
+- 87 eligible movies have **only** non-genre labels. They never appear in
+  personalized results (they are not in the matrix), but they can appear in
+  Popular, where `MovieCard` would show `Genres: (no genres listed)` or
+  `Genres: IMAX`.
+
+Whether to hide these labels is a decision for the GUI (#25). If it does, it
+should filter them on display only, and do the same in every window.
 
 ## Feature vector
 
@@ -130,7 +202,8 @@ All vectors are stacked into one NumPy matrix, `FeatureMatrix.vectors`
 (shape `movies × 18`, `uint8`). A second copy, `FeatureMatrix.normalized`, has
 each row scaled to length 1. The matrix is built **once**, the first time the
 service needs it, and stays in memory for the rest of the session. On ml-32m
-that takes about 0.25 s and uses about 2.3 MB.
+the first call, including loading the catalog, takes about 0.22 s, and the
+matrix uses about 2.3 MB.
 
 ### Validation (checklist item 4)
 
@@ -216,6 +289,12 @@ and Comedy and Romance are 1.0 / 10.5 ≈ 0.10 each.
   after the one-time load. `test_real_catalog_recommendations_are_fast` checks
   this against a generous 0.5 s bound. It only runs when `data/movies.db` is
   present.
+- The full `get_recommendations` call, including the database reads for the
+  user and their ratings, takes about 1.2 ms warm and 0.22 s cold. These
+  numbers come from `scripts/benchmark_recommendations.py`; the measurement,
+  environment and method are in
+  [performance_baseline.md](performance_baseline.md), the reference for #21
+  and #29.
 
 ## Known limitations of the prototype
 
@@ -257,7 +336,7 @@ and Comedy and Romance are 1.0 / 10.5 ≈ 0.10 each.
 | `tests/test_feature_vectors.py` | Vector dimension, 0/1 values, excluded genres, movies without valid genres removed, row order, validation errors, real-catalog check (18 dimensions) |
 | `tests/test_recommendation.py` | Weighted profile, cosine scores, rated movies excluded, Horror fan gets Horror movies, tie-breaker, reuse for FR-10 |
 | `tests/test_recommendation_service.py` | End-to-end on a temporary DB, ineligible movies (< 50 ratings) never recommended, onboarding without saved ratings, matrix cached, `get_recommendations` in both modes, NFR-02 timing on the real DB |
-| `tests/test_recommendation_entry_point.py` | `get_recommendations` with mock repositories: mode chosen by `onboarding_complete`, rated movies excluded in every mode, fallback to Popular when no profile can be built, errors |
+| `tests/test_recommendation_entry_point.py` | `get_recommendations` with mock repositories: mode chosen by `onboarding_complete`, rated movies excluded in every mode, fallback to Popular when no profile can be built or no personalized movie is left (#20), errors |
 | `tests/test_recommendation_popular.py` | `popular()` with mock repositories: order, no score, threshold, exclusions, no matrix built |
 | `tests/test_recommendation_models.py` | `Recommendation` and `RecommendationResult` defaults |
 
