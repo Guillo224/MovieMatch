@@ -119,6 +119,41 @@ class MovieRepository:
             ).fetchall()
         return [row_to_movie(row) for row in rows]
     
+
+    # FR-08 (Issue #13): Retrieve popular movies for first-time onboarding.
+    # Matches ANY of the user's selected favorite genres (OR logic).
+    # Uses EXISTS to prevent duplicate movies when multiple genres match.
+    # Results are ordered by rating count, highest first.
+    def get_popular_movies_by_genres(
+        self, genres, limit=20, min_ratings=50
+    ):
+        """Return popular movies matching at least one selected genre."""
+
+        if not genres:
+            return []
+
+        placeholders = ", ".join("?" for _ in genres)
+
+        query = MOVIE_SELECT + f"""
+            WHERE m.rating_count >= ?
+            AND EXISTS (
+                SELECT 1
+                FROM movie_genres mg
+                JOIN genres g ON g.genre_id = mg.genre_id
+                WHERE mg.movie_id = m.movie_id
+                    AND g.name COLLATE NOCASE IN ({placeholders})
+            )
+            ORDER BY m.rating_count DESC, m.title
+            LIMIT ?
+        """
+
+        params = [min_ratings, *genres, limit]
+
+        with self.database.transaction() as connection:
+            rows = connection.execute(query, params).fetchall()
+
+        return [row_to_movie(row) for row in rows]
+
     # Function added for issue #6
     
     def search_movies(self, title=None, genre=None, limit=50, offset=0):

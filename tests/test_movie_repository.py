@@ -201,3 +201,86 @@ def test_searches_do_not_modify_catalog(movie_repo, db_path):
     movie_repo.search_movies(genre="Western")
 
     assert snapshot(db_path) == before
+
+# ---------- item 9: FR-08 onboarding genre filtering ----------
+# Issue #13: Verify that onboarding retrieves popular movies
+# matching the user's selected favorite genres.
+
+
+def test_onboarding_movies_match_selected_genres(movie_repo):
+    # Movies can match ANY selected genre (OR logic).
+    movies = movie_repo.get_popular_movies_by_genres(
+        ["Adventure", "Comedy"]
+    )
+
+    assert ids(movies) == [1, 2, 3]
+
+
+def test_onboarding_movies_have_no_duplicates(movie_repo):
+    # Toy Story belongs to both Adventure and Comedy,
+    # but should only appear once.
+    movies = movie_repo.get_popular_movies_by_genres(
+        ["Adventure", "Comedy"]
+    )
+
+    movie_ids = ids(movies)
+
+    assert len(movie_ids) == len(set(movie_ids))
+
+
+def test_onboarding_movies_require_selected_genres(movie_repo):
+    # No selected genres means no onboarding movies.
+    movies = movie_repo.get_popular_movies_by_genres([])
+
+    assert movies == []
+
+
+def test_onboarding_movies_are_sorted_by_popularity(movie_repo):
+    movies = movie_repo.get_popular_movies_by_genres(
+        ["Adventure", "Comedy", "Action"]
+    )
+
+    assert ids(movies) == [1, 2, 3, 4]
+
+    counts = [movie.rating_count for movie in movies]
+
+    assert counts == sorted(counts, reverse=True)
+
+
+def test_onboarding_movies_respect_limit(movie_repo):
+    movies = movie_repo.get_popular_movies_by_genres(
+        ["Adventure", "Comedy"],
+        limit=2,
+    )
+
+    assert ids(movies) == [1, 2]
+
+
+def test_onboarding_movies_respect_minimum_ratings(movie_repo):
+    # Movie 5 has only 10 ratings, so it should be excluded
+    # by the default popularity threshold of 50.
+    movies = movie_repo.get_popular_movies_by_genres(
+        ["Comedy"]
+    )
+
+    assert ids(movies) == [1, 3]
+
+    # Lowering the threshold should include movie 5.
+    movies = movie_repo.get_popular_movies_by_genres(
+        ["Comedy"],
+        min_ratings=0,
+    )
+
+    assert ids(movies) == [1, 3, 5]
+
+
+def test_onboarding_genre_filter_does_not_modify_catalog(
+    movie_repo, db_path
+):
+    before = snapshot(db_path)
+
+    movie_repo.get_popular_movies_by_genres(
+        ["Adventure", "Comedy"]
+    )
+
+    assert snapshot(db_path) == before
