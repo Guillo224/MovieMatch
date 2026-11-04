@@ -82,12 +82,11 @@ def main():
     available_genres = movie_repository.get_all_genres()
     
     onboarding_window = OnboardingWindow(available_genres)
-    popular_movies = movie_repository.get_popular_movies(
-        limit=20
-    )
 
+    # FR-08 (Issue #13): The rating screen starts empty.
+    # Movies are loaded after the user selects favorite genres.
     rating_onboarding_window = MovieRatingOnboardingWindow(
-        popular_movies,
+        [],
         dataset_root=dataset_root,
     )
 
@@ -117,6 +116,7 @@ def main():
         catalog_window.reset_catalog()
         rating_onboarding_window.set_saved_ratings({})
         rating_onboarding_window.hide()
+        rating_onboarding_window.continue_button.setEnabled(False)
 
         if account_window is not None:
             account_window.hide()
@@ -196,10 +196,52 @@ def main():
         catalog_window.hide()
         account_window.show()
 
+    def update_finish_button():
+        """Enable Finish only when FR-08 requirements are satisfied."""
+
+        if current_user is None:
+            rating_onboarding_window.continue_button.setEnabled(False)
+            return
+
+        # Check the user's saved favorite genres.
+        saved_genres = (
+            favorite_genre_repository.get_user_favorite_genres(
+                current_user.user_id
+            )
+        )
+
+        # Check for at least five distinct saved movie ratings.
+        has_five_ratings = onboarding_service.has_completed_ratings(
+            current_user.user_id
+        )
+
+        # FR-08: Both requirements must be satisfied.
+        can_finish = bool(saved_genres) and has_five_ratings
+
+        rating_onboarding_window.continue_button.setEnabled(
+            can_finish
+        )
+
     def show_rating_onboarding():
         if current_user is None:
             show_login()
             return
+
+        # FR-08: Retrieve the user's saved favorite genres.
+        saved_genres = (
+            favorite_genre_repository.get_user_favorite_genres(
+                current_user.user_id
+            )
+        )
+
+        # Retrieve popular movies matching at least one selected genre.
+        popular_movies = movie_repository.get_popular_movies_by_genres(
+            saved_genres,
+            limit=20,
+        )
+
+        # Refresh the movie cards before restoring saved ratings.
+        rating_onboarding_window.set_movies(popular_movies)
 
         saved_ratings = {
             rating.movie_id: rating.rating
@@ -223,16 +265,37 @@ def main():
         rating_onboarding_window.progress_label.setText(
             f"Movies rated: {min(count, 5)} / 5"
         )
+        update_finish_button()
         rating_onboarding_window.show()
+
+    def save_onboarding_rating(movie_id, rating):
+        """Save a movie rating immediately during onboarding."""
+
+        if current_user is None:
+            return
+
+        # FR-08 (Issue #13): Persist each rating as soon as
+        # the user selects it, without waiting for Continue.
+        count = onboarding_service.save_ratings(
+            current_user.user_id,
+            {movie_id: rating},
+        )
+
+        # Update progress using the number of distinct saved ratings.
+        rating_onboarding_window.progress_label.setText(
+            f"Movies rated: {min(count, 5)} / 5"
+        )
+        update_finish_button()
 
     def submit_onboarding_ratings(ratings):
         if current_user is None:
             show_login()
             return
 
-        count = onboarding_service.save_ratings(
-            current_user.user_id,
-            ratings,
+        # FR-08: Ratings are already persisted individually.
+        # Finish only needs to verify the saved rating count.
+        count = onboarding_service.get_rating_count(
+            current_user.user_id
         )
 
         rating_onboarding_window.progress_label.setText(
@@ -277,6 +340,8 @@ def main():
         rating_onboarding_window.progress_label.setText(
             f"Movies rated: {min(count, 5)} / 5"
         )
+        update_finish_button()
+
 
     def save_favorite_genres(genres):
         if current_user is None:
@@ -324,8 +389,19 @@ def main():
        submit_onboarding_ratings
     )
 
+    # FR-08: Save individual ratings immediately when selected.
+    rating_onboarding_window.rating_changed.connect(
+        save_onboarding_rating
+    )
+
     rating_onboarding_window.rating_removal_requested.connect(
         remove_onboarding_rating
+    )
+
+    # FR-08: Allow incomplete users to browse the catalog.
+    # Their onboarding status remains unchanged.
+    rating_onboarding_window.browse_requested.connect(
+        show_catalog
     )
 
     login_window.show()

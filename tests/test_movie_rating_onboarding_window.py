@@ -60,13 +60,16 @@ def test_collects_selected_ratings(qtbot):
         3: 3.0,
     }
 
-
-def test_continue_emits_selected_ratings(qtbot):
+def test_finish_emits_selected_ratings(qtbot):
     window = create_window(qtbot)
 
     window.rating_combos[2].setCurrentIndex(
         window.rating_combos[2].findData(5.0)
     )
+
+    # Simulate the application confirming that the
+    # onboarding completion requirements are satisfied.
+    window.continue_button.setEnabled(True)
 
     with qtbot.waitSignal(
         window.ratings_submitted,
@@ -78,6 +81,13 @@ def test_continue_emits_selected_ratings(qtbot):
         )
 
     assert signal.args == [{2: 5.0}]
+
+def test_finish_disabled_initially(qtbot):
+    # FR-08: Finish must remain disabled until the
+    # onboarding requirements are satisfied.
+    window = create_window(qtbot)
+
+    assert not window.continue_button.isEnabled()
 
 def test_restores_saved_ratings(qtbot):
     window = create_window(qtbot)
@@ -105,3 +115,23 @@ def test_clears_previous_user_ratings(qtbot):
     window.set_saved_ratings({})
 
     assert window.get_selected_ratings() == {}
+
+def test_browse_catalog_without_completing_onboarding(qtbot):
+    # FR-08 (Issue #13): Users can leave onboarding
+    # without rating five movies or enabling Finish.
+    window = create_window(qtbot)
+
+    assert window.get_selected_ratings() == {}
+    assert not window.continue_button.isEnabled()
+
+    with qtbot.waitSignal(
+        window.browse_requested,
+        timeout=1000,
+    ):
+        qtbot.mouseClick(
+            window.browse_button,
+            Qt.MouseButton.LeftButton,
+        )
+
+    # Browsing does not enable the Finish button.
+    assert not window.continue_button.isEnabled()
