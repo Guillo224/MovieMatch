@@ -7,6 +7,8 @@ matrix, and ranks movies for a user (FR-05) or for a set of onboarding
 picks (FR-08). The math itself never touches the database.
 Issue #17 adds the Popular fallback for users without personalized results
 and get_recommendations, the single entry point for the GUI.
+
+Issue #24 adds get_similar_movies function for "More Like This" feature (FR-10).
 """
 
 from src.database.movie_repository import MovieRepository
@@ -129,6 +131,34 @@ class RecommendationService:
         return [
             Recommendation(movie=self._movies[movie_id], score=score)
             for movie_id, score in ranked
+        ]
+        
+    def get_similar_movies(self, movie_id, n=10):
+        """"More Like This" (FR-10): the n movies most similar to movie_id.
+
+        Uses the same feature matrix and cosine similarity as the
+        personalized recommendations, so the scores mean the same thing.
+        The selected movie is never part of its own results. A movie that
+        is not in the matrix (fewer than min_ratings ratings, or no usable
+        genres) gets an empty list, so the GUI can simply hide the panel.
+        Movies with no genre in common are left out, so the list can be
+        shorter than n, or empty.
+        """
+        if n < 1:
+            raise ValueError("n must be at least 1.")
+
+        matrix = self.feature_matrix
+        if movie_id not in matrix.row_of:
+            return []
+
+        scores = cosine_scores(matrix.vector_for(movie_id), matrix)
+        ranked = top_n(scores, matrix, n, exclude_ids={movie_id})
+        # A score of 0 means that theres no genre im common, so the movie
+        # isn't similar at all.
+        return [
+            Recommendation(movie=self._movies[similar_id], score=score)
+            for similar_id, score in ranked
+            if score > 0
         ]
 
     def popular(self, n=10, exclude_ids=()):
