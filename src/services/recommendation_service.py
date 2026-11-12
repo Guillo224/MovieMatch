@@ -83,10 +83,7 @@ class RecommendationService:
         if user is None:
             raise ValueError("User not found.")
 
-        ratings = {
-            rating.movie_id: rating.rating
-            for rating in self.rating_repository.get_user_ratings(user_id)
-        }
+        ratings = self._saved_ratings(user_id)
         rated_ids = set(ratings)
 
         if not user.onboarding_complete:
@@ -113,11 +110,14 @@ class RecommendationService:
 
     def recommend_for_user(self, user_id, n=10):
         # Recommendations from the ratings the user already saved.
-        ratings = {
+        return self.recommend_from_ratings(self._saved_ratings(user_id), n)
+
+    def _saved_ratings(self, user_id):
+        # {movie_id: rating} for everything the user has rated.
+        return {
             rating.movie_id: rating.rating
             for rating in self.rating_repository.get_user_ratings(user_id)
         }
-        return self.recommend_from_ratings(ratings, n)
 
     def recommend_from_ratings(self, ratings, n=10):
         """Top n Recommendations for a {movie_id: rating} dict.
