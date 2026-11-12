@@ -131,11 +131,8 @@ class RecommendationService:
         profile = build_user_profile(ratings, matrix)
         scores = cosine_scores(profile, matrix)
         ranked = top_n(scores, matrix, n, exclude_ids=ratings.keys())
-        return [
-            Recommendation(movie=self._movies[movie_id], score=score)
-            for movie_id, score in ranked
-        ]
-        
+        return self._to_recommendations(ranked)
+
     def get_similar_movies(self, movie_id, n=10):
         """"More Like This" (FR-10): the n movies most similar to movie_id.
 
@@ -157,10 +154,15 @@ class RecommendationService:
         ranked = top_n(scores, matrix, n, exclude_ids={movie_id})
         # A score of 0 means that theres no genre im common, so the movie
         # isn't similar at all.
+        return self._to_recommendations(
+            (similar_id, score) for similar_id, score in ranked if score > 0
+        )
+
+    def _to_recommendations(self, ranked):
+        # (movie_id, score) pairs from top_n → Recommendations for the GUI.
         return [
-            Recommendation(movie=self._movies[similar_id], score=score)
-            for similar_id, score in ranked
-            if score > 0
+            Recommendation(movie=self._movies[movie_id], score=score)
+            for movie_id, score in ranked
         ]
 
     def popular(self, n=10, exclude_ids=()):
