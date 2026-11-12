@@ -25,6 +25,11 @@ from src.recommendation import (
 )
 
 
+def _check_n(n):
+    if n < 1:
+        raise ValueError("n must be at least 1.")
+
+
 class RecommendationService:
     def __init__(self, movie_repository: MovieRepository,
                  rating_repository: RatingRepository, min_ratings=MIN_RATINGS,
@@ -69,8 +74,7 @@ class RecommendationService:
         get personalized results; everyone else gets Popular. Movies the
         user already rated are never returned, in either mode.
         """
-        if n < 1:
-            raise ValueError("n must be at least 1.")
+        _check_n(n)
         if self.user_repository is None:
             # A wiring mistake in main.py, not something the user can fix.
             raise RuntimeError("RecommendationService needs a user repository.")
@@ -121,8 +125,7 @@ class RecommendationService:
         Used directly by onboarding (FR-08), before the picks are saved.
         Movies in ratings are never recommended back.
         """
-        if n < 1:
-            raise ValueError("n must be at least 1.")
+        _check_n(n)
 
         matrix = self.feature_matrix
         profile = build_user_profile(ratings, matrix)
@@ -144,8 +147,7 @@ class RecommendationService:
         Movies with no genre in common are left out, so the list can be
         shorter than n, or empty.
         """
-        if n < 1:
-            raise ValueError("n must be at least 1.")
+        _check_n(n)
 
         matrix = self.feature_matrix
         if movie_id not in matrix.row_of:
@@ -168,8 +170,7 @@ class RecommendationService:
         (FR-08). It reads straight from the repository and never builds the
         feature matrix, so a new user sees results right away.
         """
-        if n < 1:
-            raise ValueError("n must be at least 1.")
+        _check_n(n)
 
         exclude_ids = set(exclude_ids)
         # Ask for extra rows so n movies are left after removing the excluded ones.
