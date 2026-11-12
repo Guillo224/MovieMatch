@@ -142,8 +142,11 @@ class RecommendationService:
         is not in the matrix (fewer than min_ratings ratings, or no usable
         genres) gets an empty list, so the GUI can simply hide the panel.
         Movies with no genre in common are left out, so the list can be
-        shorter than n, or empty.
+        shorter than n, or empty. movie_id must be an int; a bool is
+        rejected too, since True would otherwise be looked up as movie 1.
         """
+        if isinstance(movie_id, bool) or not isinstance(movie_id, int):
+            raise ValueError("movie_id must be an integer.")
         _check_n(n)
 
         matrix = self.feature_matrix
