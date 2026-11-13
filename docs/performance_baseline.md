@@ -4,7 +4,8 @@ Requirement: NFR-02 (Performance).
 
 This is the **reference measurement for #21 and #29**. Any optimization or
 change to the recommendation engine should be measured again with the same
-script and compared against the table below.
+script and compared against the table below. The [#21 section](#issue-21-re-measurement-and-more-like-this)
+adds More Like This (FR-10) as scenario (d).
 
 ## Results
 
@@ -36,6 +37,42 @@ All three are below the generous 0.5 s bound that
 `test_real_catalog_recommendations_are_fast` uses for a warm recommendation.
 Only (a) is long enough that the GUI may want a short loading state on the
 first call.
+
+## Issue #21: re-measurement and More Like This
+
+Measured on **2026-11-12** at commit `ee3d080`, on the same machine and
+settings as #20 (7 repeats, n=10, plugged in, high-performance power mode).
+The script now also times `RecommendationService.get_similar_movies(movie_id, n=10)`
+as scenario (d).
+
+| Scenario | #20 median (ms) | #21 median (ms) | #21 min (ms) | #21 max (ms) |
+|---|---:|---:|---:|---:|
+| (a) Personalized, cold (first call, builds the matrix) | 218.41 | 222.39 | 218.54 | 239.94 |
+| (b) Personalized, warm (matrix cached) | 1.20 | 1.26 | 1.22 | 1.89 |
+| (c) Popular fallback | 9.80 | 9.85 | 9.57 | 10.13 |
+| (d) More Like This, warm (The Shawshank Redemption) | — | 0.37 | 0.36 | 0.44 |
+
+- **(a) to (c)** are within 2–5% of #20, which is normal run-to-run noise.
+  The refactorings in #21 (see [refactoring-log.md](refactoring-log.md)) did
+  not change performance.
+- **(d) More Like This** scores the selected movie's genre vector against the
+  cached matrix and ranks the result, like (b), but without reading the user
+  and their ratings from SQLite, so it is about 3× faster than (b). The query
+  movie is the most-rated eligible movie. A spot check with a mid-catalog
+  movie and the least-rated movie in the matrix, at n=10 and n=50, gave
+  medians between 0.18 and 0.38 ms: every call scores all 15,947 movies, so
+  the time barely depends on the movie or on n.
+- **First call in a session:** (b) and (d) assume the matrix is already
+  built. Whichever recommendation call comes first in a session (personalized
+  or More Like This) also pays the one-time matrix build, about 220 ms, as in
+  (a). Popular never builds the matrix.
+
+**Conclusion:** every scenario is far below the 0.5 s bound used for NFR-02;
+(d) is about 1,300× under it. The one-time ~220 ms matrix build is
+acceptable for a desktop app, since it happens once per session. No
+optimization was justified, so the ranking code (`cosine_scores`, `top_n`)
+was not changed, and results, including the stable tie order, are the same
+as before.
 
 ## Environment
 
@@ -69,8 +106,13 @@ Run it from the project root, with `data/movies.db` in place (see issue #11).
   ratings, and saving a rating never changes the `movies` table. The only
   trace left is SQLite's `AUTOINCREMENT` counter for `users`, so the next real
   user gets a higher `user_id` (harmless).
-- (b) and (c) each start with one untimed call, so the first timed call does
-  not pay for anything the previous scenario left cold.
+- (b) and (d) reuse the service from the last (a) call, whose matrix is
+  already built, so none of their timed calls pays for the build. (c) starts
+  with one untimed call, so its first timed call does not pay for anything
+  the previous scenario left cold.
+- (d) asks for movies similar to the most-rated eligible movie (the first of
+  the five onboarding picks). Each call must return at least one movie, or the
+  script stops.
 - The script is not a test: pytest does not collect it (its name does not
   start with `test_`) and CI never runs it, since CI has no `data/movies.db`.
 
@@ -81,6 +123,6 @@ reports new numbers:
 
 - Run on the same machine, plugged in, with nothing heavy in the background,
   or else re-measure this baseline first on the new machine.
-- Compare medians, and look at (a) and (b) separately: a change can make the
-  one-time load slower while making every later call faster.
+- Compare medians, and look at (a), (b) and (d) separately: a change can make
+  the one-time load slower while making every later call faster.
 - Record the new table with its date and commit in the issue or MR.
