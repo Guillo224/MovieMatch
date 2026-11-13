@@ -126,35 +126,39 @@ def _measure_popular(service, recommend, repeats):
     return samples
 
 
+def _onboarding_picks(db_path):
+    # The five most-rated eligible movies.
+    picks = MovieRepository(db_path=db_path).get_popular_movies(
+        limit=len(ONBOARDING_RATINGS)
+    )
+    if len(picks) < len(ONBOARDING_RATINGS):
+        raise SystemExit("The catalog has fewer than five eligible movies.")
+    return picks
+
+
 def run_benchmark(db_path, repeats, n):
     users = UserRepository(db_path=db_path)
     ratings = RatingRepository(db_path=db_path)
-    movies = MovieRepository(db_path=db_path)
-
-    picks = movies.get_popular_movies(limit=len(ONBOARDING_RATINGS))
-    if len(picks) < len(ONBOARDING_RATINGS):
-        raise SystemExit("The catalog has fewer than five eligible movies.")
-
+    picks = _onboarding_picks(db_path)
+    samples = {}
     user = _create_benchmark_user(users, ratings, picks)
     try:
         def recommend(service):
             return service.get_recommendations(user.user_id, n=n)
 
-        cold, service = _measure_cold(lambda: _new_service(db_path, users), recommend, repeats)
-        catalog_size = len(service.feature_matrix.movie_ids)
-        warm = _measure_warm(service, recommend, repeats)
+        samples["cold"], service = _measure_cold(
+            lambda: _new_service(db_path, users), recommend, repeats
+        )
+        samples["warm"] = _measure_warm(service, recommend, repeats)
         users.set_onboarding_complete(user.user_id, complete=False)
-        popular = _measure_popular(service, recommend, repeats)
+        samples["popular"] = _measure_popular(service, recommend, repeats)
     finally:
         users.delete_user(user.user_id)
     _check_cleanup(users, ratings, user.user_id)
 
-    return {
-        "cold": _summary(cold),
-        "warm": _summary(warm),
-        "popular": _summary(popular),
-        "catalog_size": catalog_size,
-    }
+    results = {key: _summary(times) for key, times in samples.items()}
+    results["catalog_size"] = len(service.feature_matrix.movie_ids)
+    return results
 
 
 def print_report(results, repeats, n):
