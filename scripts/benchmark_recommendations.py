@@ -1,19 +1,21 @@
 """
 benchmark_recommendations.py - Recommendation performance baseline (issue #20).
 
-Measures RecommendationService.get_recommendations on the real catalog
-(data/movies.db), so #21 and #29 have numbers to compare against. Run from
-the project root:
+Measures RecommendationService.get_recommendations and get_similar_movies
+on the real catalog (data/movies.db), so #21 and #29 have numbers to compare
+against. Run from the project root:
 
     python -m scripts.benchmark_recommendations
     python -m scripts.benchmark_recommendations --repeats 9 --n 10
 
-Three scenarios, each repeated and reported as median / min / max:
+Four scenarios, each repeated and reported as median / min / max:
 
   (a) cold:    the first personalized call on a new service, which loads the
                catalog and builds the feature matrix.
   (b) warm:    later personalized calls, reusing the cached matrix.
   (c) popular: the Popular fallback (onboarding not complete).
+  (d) similar: More Like This (FR-10, issue #21) for the most-rated movie,
+               reusing the cached matrix.
 
 It creates a temporary user (onboarding complete, five ratings) and always
 deletes it at the end; ON DELETE CASCADE removes its ratings, and saving a
@@ -126,8 +128,20 @@ def _measure_popular(service, recommend, repeats):
     return samples
 
 
+def _measure_similar(service, find_similar, repeats):
+    # (d) More Like This on the same service, matrix already cached.
+    samples = []
+    for _ in range(repeats):
+        elapsed, result = _time_ms(lambda: find_similar(service))
+        if not result:
+            raise SystemExit("Expected similar movies for the benchmark movie.")
+        samples.append(elapsed)
+    return samples
+
+
 def _onboarding_picks(db_path):
-    # The five most-rated eligible movies.
+    # The five most-rated eligible movies; the first is also the
+    # More Like This query in (d).
     picks = MovieRepository(db_path=db_path).get_popular_movies(
         limit=len(ONBOARDING_RATINGS)
     )
@@ -146,10 +160,14 @@ def run_benchmark(db_path, repeats, n):
         def recommend(service):
             return service.get_recommendations(user.user_id, n=n)
 
+        def find_similar(service):
+            return service.get_similar_movies(int(picks[0].movie_id), n=n)
+
         samples["cold"], service = _measure_cold(
             lambda: _new_service(db_path, users), recommend, repeats
         )
         samples["warm"] = _measure_warm(service, recommend, repeats)
+        samples["similar"] = _measure_similar(service, find_similar, repeats)
         users.set_onboarding_complete(user.user_id, complete=False)
         samples["popular"] = _measure_popular(service, recommend, repeats)
     finally:
@@ -158,6 +176,7 @@ def run_benchmark(db_path, repeats, n):
 
     results = {key: _summary(times) for key, times in samples.items()}
     results["catalog_size"] = len(service.feature_matrix.movie_ids)
+    results["similar_to"] = picks[0].title
     return results
 
 
@@ -176,6 +195,7 @@ def print_report(results, repeats, n):
         "cold": "(a) Personalized, cold (first call, builds matrix)",
         "warm": "(b) Personalized, warm (matrix cached)",
         "popular": "(c) Popular fallback",
+        "similar": f"(d) More Like This, warm ({results['similar_to']})",
     }
     for key, label in labels.items():
         median, low, high = results[key]
