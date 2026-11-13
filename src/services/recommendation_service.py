@@ -75,6 +75,22 @@ class RecommendationService:
         user already rated are never returned, in either mode.
         """
         _check_n(n)
+        user = self._get_user(user_id)
+        ratings = self._saved_ratings(user_id)
+        rated_ids = set(ratings)
+
+        if not user.onboarding_complete:
+            return self._popular_result(n, rated_ids)
+
+        items = self._personalized_items(ratings, n)
+        if items:
+            return RecommendationResult(personalized=True, items=items)
+        # Also reached when the user already rated every movie in the matrix
+        # (issue #20): an empty "personalized" list would tell the GUI nothing.
+        # Popular can still have movies that are not in the matrix.
+        return self._popular_result(n, rated_ids)
+
+    def _get_user(self, user_id):
         if self.user_repository is None:
             # A wiring mistake in main.py, not something the user can fix.
             raise RuntimeError("RecommendationService needs a user repository.")
@@ -82,28 +98,18 @@ class RecommendationService:
         user = self.user_repository.get_user_by_id(user_id)
         if user is None:
             raise ValueError("User not found.")
+        return user
 
-        ratings = self._saved_ratings(user_id)
-        rated_ids = set(ratings)
-
-        if not user.onboarding_complete:
-            return RecommendationResult(
-                personalized=False, items=self.popular(n, exclude_ids=rated_ids)
-            )
-
+    def _personalized_items(self, ratings, n):
         try:
-            items = self.recommend_from_ratings(ratings, n)
+            return self.recommend_from_ratings(ratings, n)
         except ValueError:
             # None of the rated movies can build a profile (for example, all
             # of them are below the 50-ratings threshold). Popular is still
             # a useful answer, so the GUI never shows an error here.
-            items = []
+            return []
 
-        if items:
-            return RecommendationResult(personalized=True, items=items)
-        # Also reached when the user already rated every movie in the matrix
-        # (issue #20): an empty "personalized" list would tell the GUI nothing.
-        # Popular can still have movies that are not in the matrix.
+    def _popular_result(self, n, rated_ids):
         return RecommendationResult(
             personalized=False, items=self.popular(n, exclude_ids=rated_ids)
         )
