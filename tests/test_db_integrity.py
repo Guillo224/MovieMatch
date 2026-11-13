@@ -50,7 +50,6 @@ def _count(connection, table, user_id=None):
         f"SELECT COUNT(*) FROM {table} WHERE user_id = ?", (user_id,)
     ).fetchone()[0]
 
-
 # foreign keys enable
 
 def test_foreign_keys_are_enabled(conn):
@@ -61,10 +60,11 @@ def test_foreign_keys_are_enabled(conn):
     "sql",
     [
         "INSERT INTO users (username, password_hash, password_salt) VALUES ('pablo', 'h', 's')",
+        "INSERT INTO users (username, password_hash, password_salt) VALUES ('PaBlo', 'h', 's')",
         "INSERT INTO genres (name) VALUES ('Comedy')",
         "INSERT INTO movies (movie_id, title) VALUES (1, 'Duplicate id')",
     ],
-    ids=["duplicate_username", "duplicate_genre_name", "duplicate_movie_id"],
+    ids=["duplicate_username", "duplicate_username_other_case", "duplicate_genre_name", "duplicate_movie_id"],
 )
 def test_unique_values_are_rejected(conn, sql):
     with pytest.raises(sqlite3.IntegrityError):
@@ -225,6 +225,12 @@ def test_older_database_gets_new_columns_and_keeps_its_rows(db_path):
         movie_columns = {row[1] for row in conn.execute("PRAGMA table_info(movies)")}
         assert {"password_salt", "onboarding_complete", "created_at"} <= user_columns
         assert "cast_names" in movie_columns
+
+        # The case-insensitive username index is added to older files too.
+        with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+            conn.execute(
+                "INSERT INTO users (username, password_hash) VALUES ('OLD_USER', 'h')"
+            )
 
         row = conn.execute(
             "SELECT username, password_hash, onboarding_complete FROM users"
