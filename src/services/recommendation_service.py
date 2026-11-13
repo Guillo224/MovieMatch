@@ -155,7 +155,7 @@ class RecommendationService:
 
         scores = cosine_scores(matrix.vector_for(movie_id), matrix)
         ranked = top_n(scores, matrix, n, exclude_ids={movie_id})
-        # A score of 0 means that theres no genre im common, so the movie
+        # A score of 0 means there is no genre in common, so the movie
         # isn't similar at all.
         return self._to_recommendations(
             (similar_id, score) for similar_id, score in ranked if score > 0
