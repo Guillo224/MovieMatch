@@ -15,6 +15,7 @@ from src.services.catalog_service import CatalogService
 from src.services.rating_service import RatingService
 from src.services.watchlist_service import WatchlistService
 from src.services.onboarding_service import OnboardingService
+from src.services.recommendation_service import RecommendationService
 
 from src.ui.login_window import LoginWindow
 from src.ui.register_window import RegisterWindow
@@ -22,6 +23,7 @@ from src.ui.account_window import AccountWindow
 from src.ui.catalog_window import CatalogWindow
 from src.ui.movie_detail_window import MovieDetailWindow
 from src.ui.onboarding_window import OnboardingWindow
+from src.ui.recommendations_window import RecommendationsWindow
 
 from src.ui.movie_rating_onboarding_window import (
     MovieRatingOnboardingWindow,
@@ -56,6 +58,12 @@ def main():
     )
 
     rating_service = RatingService(rating_repository)
+    recommendation_service = RecommendationService(
+        movie_repository, rating_repository, user_repository=user_repository
+    )
+    recommendations_window = RecommendationsWindow(
+        recommendation_service, dataset_root=dataset_root
+    )
 
     onboarding_service = OnboardingService(
         rating_service,
@@ -110,6 +118,8 @@ def main():
         current_user = None
 
         detail_window.set_user(None)
+        recommendations_window.set_user(None)
+        recommendations_window.hide()
         catalog_window.hide()
         detail_window.hide()
 
@@ -161,6 +171,8 @@ def main():
 
         # The detail window needs to know who is rating and saving movies.
         detail_window.set_user(current_user.user_id)
+        recommendations_window.set_user(current_user.user_id)
+        recommendations_window.hide()
 
         if account_window is not None:
             account_window.hide()
@@ -194,7 +206,22 @@ def main():
             account_window.back_to_catalog.connect(show_catalog)
 
         catalog_window.hide()
+        recommendations_window.hide()
         account_window.show()
+
+    def show_recommendations():
+        if current_user is None:
+            show_login()
+            return
+
+        recommendations_window.set_user(current_user.user_id)
+        catalog_window.hide()
+        if account_window is not None:
+            account_window.hide()
+        recommendations_window.refresh()
+        recommendations_window.show()
+        recommendations_window.raise_()
+        recommendations_window.activateWindow()
 
     def update_finish_button():
         """Enable Finish only when FR-08 requirements are satisfied."""
@@ -372,6 +399,14 @@ def main():
     catalog_window.open_account.connect(
         show_account
     )
+    catalog_window.open_recommendations.connect(
+        show_recommendations
+    )
+
+    recommendations_window.movie_selected.connect(
+        detail_window.show_movie
+    )
+    recommendations_window.back_to_catalog.connect(show_catalog)
 
     catalog_window.movie_selected.connect(
         detail_window.show_movie
