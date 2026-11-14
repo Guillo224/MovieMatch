@@ -11,6 +11,14 @@ CREATE TABLE IF NOT EXISTS users (
     created_at          TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
+-- New changes to schema for issue #30
+-- Usernames are unique ignoring upper/lower case, so "pablo" and "Pablo"
+-- cannot be two different accounts (issue #30). An index is used instead of
+-- changing the column, because CREATE TABLE IF NOT EXISTS never updates a
+-- table that already exists, but this index is also added to older databases.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_nocase
+    ON users (username COLLATE NOCASE);
+
 -- movies: MovieLens ml-32m catalog
 -- movie_id reuses MovieLens' own movieId (natural key) instead of an autoincrement id,
 -- so import (issue #8) and TMDB reconciliation (issue #3) never need an ID translation table.

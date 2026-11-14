@@ -67,9 +67,10 @@ class UserRepository:
         return _row_to_user(row)
 
     def get_user_by_username(self, username):
+        # Added change for case-insensitive, for example if username is "Pablo" at login finds the account "pablo" (issue #30).
         with self.database.transaction() as connection:
             row = connection.execute(
-                f"SELECT {USER_COLUMNS} FROM users WHERE username = ?",
+                f"SELECT {USER_COLUMNS} FROM users WHERE username = ? COLLATE NOCASE",  # Added change for issue #30
                 (username,),
             ).fetchone()
 

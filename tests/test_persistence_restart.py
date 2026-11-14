@@ -5,7 +5,7 @@
 """
 test_persistence_restart.py - Issue #9, checklist items 9 and 10.
 
-Item 9: data is still there after the app restarts. The "before" and
+Item 9: data is still there after the app restarts (favorite genres added in #30) The "before" and
 "after" run in two separate Python processes, just like closing MovieMatch
 and opening it again. They share no memory, so the data can only come
 from the .db file (NFR-03).
@@ -22,8 +22,10 @@ from pathlib import Path  # builds file paths that work on Windows and Linux
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 # First "app session": save some data, then the process ends.
+
 FIRST_RUN = """
 import sys
+from src.database.favorite_genre_repository import FavoriteGenreRepository
 from src.database.movie_repository import MovieRepository
 from src.database.rating_repository import RatingRepository
 from src.database.user_repository import UserRepository
@@ -41,11 +43,14 @@ users.set_onboarding_complete(user.user_id)
 
 RatingRepository(db).rate_movie(user.user_id, 1, 4.5)
 WatchlistRepository(db).add_to_watchlist(user.user_id, 2)
+FavoriteGenreRepository(db).save_user_favorite_genres(user.user_id, ["Comedy", "Animation"])
 """
 
 # Second "app session": a brand new process reads everything back.
+
 SECOND_RUN = """
 import json, sys
+from src.database.favorite_genre_repository import FavoriteGenreRepository
 from src.database.movie_repository import MovieRepository
 from src.database.rating_repository import RatingRepository
 from src.database.user_repository import UserRepository
@@ -59,6 +64,7 @@ print(json.dumps({
     "genres": MovieRepository(db).get_movie(1).genres,
     "rating": RatingRepository(db).get_rating(user.user_id, 1).rating,
     "watchlist": [m.title for m in WatchlistRepository(db).get_watchlist(user.user_id)],
+    "favorite_genres": FavoriteGenreRepository(db).get_user_favorite_genres(user.user_id),
 }))
 """
 
@@ -77,7 +83,7 @@ def _run(code, db_path):
     return result.stdout
 
 
-# ---------- item 9: data survives a restart ----------
+# item 9: data survives a restart
 
 def test_data_remains_available_after_application_restart(tmp_path):
     db_path = tmp_path / "restart_test.db"
@@ -92,10 +98,11 @@ def test_data_remains_available_after_application_restart(tmp_path):
         "genres": ["Animation", "Comedy"],
         "rating": 4.5,
         "watchlist": ["Jumanji"],
+        "favorite_genres": ["Animation", "Comedy"],
     }
 
 
-# ---------- item 10: database code stays out of the GUI ----------
+# item 10: database code stays out of the GUI
 
 # Modules the GUI should never import. It should go through
 # the services and repositories instead.
