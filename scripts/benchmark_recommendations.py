@@ -1,19 +1,21 @@
 """
 benchmark_recommendations.py - Recommendation performance baseline (issue #20).
 
-Measures RecommendationService.get_recommendations on the real catalog
-(data/movies.db), so #21 and #29 have numbers to compare against. Run from
-the project root:
+Measures RecommendationService.get_recommendations and get_similar_movies
+on the real catalog (data/movies.db), so #21 and #29 have numbers to compare
+against. Run from the project root:
 
     python -m scripts.benchmark_recommendations
     python -m scripts.benchmark_recommendations --repeats 9 --n 10
 
-Three scenarios, each repeated and reported as median / min / max:
+Four scenarios, each repeated and reported as median / min / max:
 
   (a) cold:    the first personalized call on a new service, which loads the
                catalog and builds the feature matrix.
   (b) warm:    later personalized calls, reusing the cached matrix.
   (c) popular: the Popular fallback (onboarding not complete).
+  (d) similar: More Like This (FR-10, issue #21) for the most-rated movie,
+               reusing the cached matrix.
 
 It creates a temporary user (onboarding complete, five ratings) and always
 deletes it at the end; ON DELETE CASCADE removes its ratings, and saving a
@@ -77,64 +79,105 @@ def _new_service(db_path, users):
     )
 
 
-def run_benchmark(db_path, repeats, n):
-    users = UserRepository(db_path=db_path)
-    ratings = RatingRepository(db_path=db_path)
-    movies = MovieRepository(db_path=db_path)
-
-    picks = movies.get_popular_movies(limit=len(ONBOARDING_RATINGS))
-    if len(picks) < len(ONBOARDING_RATINGS):
-        raise SystemExit("The catalog has fewer than five eligible movies.")
-
+def _create_benchmark_user(users, ratings, picks):
+    # Onboarding complete with five ratings, like a user finishing FR-08.
     user = users.create_user(f"__bench_{uuid.uuid4().hex[:12]}", "bench", "bench")
     try:
         for movie, rating in zip(picks, ONBOARDING_RATINGS):
             ratings.rate_movie(user.user_id, movie.movie_id, rating)
         users.set_onboarding_complete(user.user_id)
+    except BaseException:
+        users.delete_user(user.user_id)
+        raise
+    return user
 
-        # (a) A new service each time, so every call builds the matrix.
-        # From the second repeat on, the OS file cache is already warm.
-        cold = []
-        for _ in range(repeats):
-            service = _new_service(db_path, users)
-            elapsed, result = _time_ms(
-                lambda: service.get_recommendations(user.user_id, n=n)
-            )
-            if not result.personalized:
-                raise SystemExit("Expected personalized results for the benchmark user.")
-            cold.append(elapsed)
-        catalog_size = len(service.feature_matrix.movie_ids)
 
-        # (b) Same service, matrix already cached by the cold call above.
-        warm = [
-            _time_ms(lambda: service.get_recommendations(user.user_id, n=n))[0]
-            for _ in range(repeats)
-        ]
+def _check_cleanup(users, ratings, user_id):
+    # Confirm the cleanup really happened before reporting anything.
+    if users.get_user_by_id(user_id) is not None or ratings.count_user_ratings(user_id):
+        raise SystemExit(f"Cleanup failed: remove user {user_id} by hand.")
 
-        # (c) Popular: what a user who has not finished onboarding gets.
+
+def _measure_cold(new_service, recommend, repeats):
+    # (a) A new service each time, so every call builds the matrix.
+    # From the second repeat on, the OS file cache is already warm.
+    samples = []
+    for _ in range(repeats):
+        service = new_service()
+        elapsed, result = _time_ms(lambda: recommend(service))
+        if not result.personalized:
+            raise SystemExit("Expected personalized results for the benchmark user.")
+        samples.append(elapsed)
+    return samples, service
+
+
+def _measure_warm(service, recommend, repeats):
+    # (b) Same service, matrix already cached by the cold call before it.
+    return [_time_ms(lambda: recommend(service))[0] for _ in range(repeats)]
+
+
+def _measure_popular(service, recommend, repeats):
+    # (c) Popular: what a user who has not finished onboarding gets.
+    recommend(service)  # untimed warm-up
+    samples = []
+    for _ in range(repeats):
+        elapsed, result = _time_ms(lambda: recommend(service))
+        if result.personalized:
+            raise SystemExit("Expected the Popular fallback for the benchmark user.")
+        samples.append(elapsed)
+    return samples
+
+
+def _measure_similar(service, find_similar, repeats):
+    # (d) More Like This on the same service, matrix already cached.
+    samples = []
+    for _ in range(repeats):
+        elapsed, result = _time_ms(lambda: find_similar(service))
+        if not result:
+            raise SystemExit("Expected similar movies for the benchmark movie.")
+        samples.append(elapsed)
+    return samples
+
+
+def _onboarding_picks(db_path):
+    # The five most-rated eligible movies; the first is also the
+    # More Like This query in (d).
+    picks = MovieRepository(db_path=db_path).get_popular_movies(
+        limit=len(ONBOARDING_RATINGS)
+    )
+    if len(picks) < len(ONBOARDING_RATINGS):
+        raise SystemExit("The catalog has fewer than five eligible movies.")
+    return picks
+
+
+def run_benchmark(db_path, repeats, n):
+    users = UserRepository(db_path=db_path)
+    ratings = RatingRepository(db_path=db_path)
+    picks = _onboarding_picks(db_path)
+    samples = {}
+    user = _create_benchmark_user(users, ratings, picks)
+    try:
+        def recommend(service):
+            return service.get_recommendations(user.user_id, n=n)
+
+        def find_similar(service):
+            return service.get_similar_movies(int(picks[0].movie_id), n=n)
+
+        samples["cold"], service = _measure_cold(
+            lambda: _new_service(db_path, users), recommend, repeats
+        )
+        samples["warm"] = _measure_warm(service, recommend, repeats)
+        samples["similar"] = _measure_similar(service, find_similar, repeats)
         users.set_onboarding_complete(user.user_id, complete=False)
-        service.get_recommendations(user.user_id, n=n)  # untimed warm-up
-        popular = []
-        for _ in range(repeats):
-            elapsed, result = _time_ms(
-                lambda: service.get_recommendations(user.user_id, n=n)
-            )
-            if result.personalized:
-                raise SystemExit("Expected the Popular fallback for the benchmark user.")
-            popular.append(elapsed)
+        samples["popular"] = _measure_popular(service, recommend, repeats)
     finally:
         users.delete_user(user.user_id)
+    _check_cleanup(users, ratings, user.user_id)
 
-    # Confirm the cleanup really happened before reporting anything.
-    if users.get_user_by_id(user.user_id) is not None or ratings.count_user_ratings(user.user_id):
-        raise SystemExit(f"Cleanup failed: remove user {user.user_id} by hand.")
-
-    return {
-        "cold": _summary(cold),
-        "warm": _summary(warm),
-        "popular": _summary(popular),
-        "catalog_size": catalog_size,
-    }
+    results = {key: _summary(times) for key, times in samples.items()}
+    results["catalog_size"] = len(service.feature_matrix.movie_ids)
+    results["similar_to"] = picks[0].title
+    return results
 
 
 def print_report(results, repeats, n):
@@ -152,6 +195,7 @@ def print_report(results, repeats, n):
         "cold": "(a) Personalized, cold (first call, builds matrix)",
         "warm": "(b) Personalized, warm (matrix cached)",
         "popular": "(c) Popular fallback",
+        "similar": f"(d) More Like This, warm ({results['similar_to']})",
     }
     for key, label in labels.items():
         median, low, high = results[key]

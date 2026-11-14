@@ -77,6 +77,18 @@ def test_invalid_n_is_rejected(service):
         service.get_similar_movies(5, n=0)
 
 
+@pytest.mark.parametrize("movie_id", [
+    True,   # would otherwise be looked up as movie 1 (Toy Story)
+    False,
+    "5",
+    5.0,
+    None,
+])
+def test_non_integer_movie_id_is_rejected(service, movie_id):
+    with pytest.raises(ValueError):
+        service.get_similar_movies(movie_id)
+
+
 def test_results_are_ready_for_the_gui(service):
     results = service.get_similar_movies(5, n=3)
 

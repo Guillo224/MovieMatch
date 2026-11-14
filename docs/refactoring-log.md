@@ -1,0 +1,23 @@
+# Refactoring Log
+
+Record of the refactorings made in the project, for the Final submission.
+
+Each refactoring is a small, behavior-preserving change made while the test
+suite passes, before the functional change it prepares. Add one row per
+refactoring as it happens:
+
+- **Name:** the refactoring applied (Extract Method, Rename, Move Method,
+  Remove Dead Code, ...) and the issue it was part of.
+- **Location:** file and function or class.
+- **Before → after:** a short summary of the change.
+- **Smell:** the code smell that triggered it.
+- **Tests passed:** confirmation that the full suite passed after the change.
+
+| Name | Location | Before → after | Smell | Tests passed |
+|---|---|---|---|---|
+| Extract Method (#21) | `scripts/benchmark_recommendations.py`, `run_benchmark` | 58-line function with user setup, three scenario loops and the cleanup check inline → `_create_benchmark_user`, `_measure_cold`, `_measure_warm`, `_measure_popular` and `_check_cleanup`; `run_benchmark` (26 lines) only wires them together | Long method (> 30 lines) | Yes: 291 passed. The script has no tests, so it was also run before and after: same three scenarios, comparable timings, no `__bench_` users left |
+| Extract Method (#21) | `src/services/recommendation_service.py`: `get_recommendations`, `recommend_from_ratings`, `get_similar_movies`, `popular` | The same two-line `if n < 1: raise ValueError(...)` in four methods → one `_check_n(n)` helper with the same message. The check in `top_n` stays, since it guards the engine's own interface | Duplicated code | Yes: 291 passed |
+| Extract Method (#21) | `src/services/recommendation_service.py`: `recommend_from_ratings`, `get_similar_movies` | The same `Recommendation(movie=self._movies[id], score=score)` list comprehension in both → one `_to_recommendations(ranked)` helper; `get_similar_movies` now filters out zero scores before calling it | Duplicated code | Yes: 291 passed |
+| Extract Method (#21) | `src/services/recommendation_service.py`: `get_recommendations`, `recommend_for_user` | The same `{rating.movie_id: rating.rating ...}` dict built from `get_user_ratings` in both → one `_saved_ratings(user_id)` helper | Duplicated code | Yes: 291 passed |
+| Extract Method (#21) | `src/services/recommendation_service.py`, `get_recommendations` | 40-line method with the user lookup, the personalized try/except and two copies of the Popular result inline → `_get_user`, `_personalized_items` and `_popular_result`; `get_recommendations` is now 22 lines with the same checks in the same order | Long method (> 30 lines), duplicated code | Yes: 296 passed |
+| Extract Method (#21) | `scripts/benchmark_recommendations.py`, `run_benchmark` | Picks lookup and its check inline, one variable per scenario and a hand-written results dict → `_onboarding_picks(db_path)`, a `samples` dict summarized in one line. Done before adding the More Like This scenario, which would have pushed `run_benchmark` past 30 lines | Long method (> 30 lines) | Yes: 296 passed. Benchmark also run: same three scenarios, comparable timings, no `__bench_` users left |

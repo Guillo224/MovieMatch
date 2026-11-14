@@ -25,6 +25,11 @@ from src.recommendation import (
 )
 
 
+def _check_n(n):
+    if n < 1:
+        raise ValueError("n must be at least 1.")
+
+
 class RecommendationService:
     def __init__(self, movie_repository: MovieRepository,
                  rating_repository: RatingRepository, min_ratings=MIN_RATINGS,
@@ -69,8 +74,23 @@ class RecommendationService:
         get personalized results; everyone else gets Popular. Movies the
         user already rated are never returned, in either mode.
         """
-        if n < 1:
-            raise ValueError("n must be at least 1.")
+        _check_n(n)
+        user = self._get_user(user_id)
+        ratings = self._saved_ratings(user_id)
+        rated_ids = set(ratings)
+
+        if not user.onboarding_complete:
+            return self._popular_result(n, rated_ids)
+
+        items = self._personalized_items(ratings, n)
+        if items:
+            return RecommendationResult(personalized=True, items=items)
+        # Also reached when the user already rated every movie in the matrix
+        # (issue #20): an empty "personalized" list would tell the GUI nothing.
+        # Popular can still have movies that are not in the matrix.
+        return self._popular_result(n, rated_ids)
+
+    def _get_user(self, user_id):
         if self.user_repository is None:
             # A wiring mistake in main.py, not something the user can fix.
             raise RuntimeError("RecommendationService needs a user repository.")
@@ -78,42 +98,32 @@ class RecommendationService:
         user = self.user_repository.get_user_by_id(user_id)
         if user is None:
             raise ValueError("User not found.")
+        return user
 
-        ratings = {
-            rating.movie_id: rating.rating
-            for rating in self.rating_repository.get_user_ratings(user_id)
-        }
-        rated_ids = set(ratings)
-
-        if not user.onboarding_complete:
-            return RecommendationResult(
-                personalized=False, items=self.popular(n, exclude_ids=rated_ids)
-            )
-
+    def _personalized_items(self, ratings, n):
         try:
-            items = self.recommend_from_ratings(ratings, n)
+            return self.recommend_from_ratings(ratings, n)
         except ValueError:
             # None of the rated movies can build a profile (for example, all
             # of them are below the 50-ratings threshold). Popular is still
             # a useful answer, so the GUI never shows an error here.
-            items = []
+            return []
 
-        if items:
-            return RecommendationResult(personalized=True, items=items)
-        # Also reached when the user already rated every movie in the matrix
-        # (issue #20): an empty "personalized" list would tell the GUI nothing.
-        # Popular can still have movies that are not in the matrix.
+    def _popular_result(self, n, rated_ids):
         return RecommendationResult(
             personalized=False, items=self.popular(n, exclude_ids=rated_ids)
         )
 
     def recommend_for_user(self, user_id, n=10):
         # Recommendations from the ratings the user already saved.
-        ratings = {
+        return self.recommend_from_ratings(self._saved_ratings(user_id), n)
+
+    def _saved_ratings(self, user_id):
+        # {movie_id: rating} for everything the user has rated.
+        return {
             rating.movie_id: rating.rating
             for rating in self.rating_repository.get_user_ratings(user_id)
         }
-        return self.recommend_from_ratings(ratings, n)
 
     def recommend_from_ratings(self, ratings, n=10):
         """Top n Recommendations for a {movie_id: rating} dict.
@@ -121,18 +131,14 @@ class RecommendationService:
         Used directly by onboarding (FR-08), before the picks are saved.
         Movies in ratings are never recommended back.
         """
-        if n < 1:
-            raise ValueError("n must be at least 1.")
+        _check_n(n)
 
         matrix = self.feature_matrix
         profile = build_user_profile(ratings, matrix)
         scores = cosine_scores(profile, matrix)
         ranked = top_n(scores, matrix, n, exclude_ids=ratings.keys())
-        return [
-            Recommendation(movie=self._movies[movie_id], score=score)
-            for movie_id, score in ranked
-        ]
-        
+        return self._to_recommendations(ranked)
+
     def get_similar_movies(self, movie_id, n=10):
         """"More Like This" (FR-10): the n movies most similar to movie_id.
 
@@ -142,10 +148,12 @@ class RecommendationService:
         is not in the matrix (fewer than min_ratings ratings, or no usable
         genres) gets an empty list, so the GUI can simply hide the panel.
         Movies with no genre in common are left out, so the list can be
-        shorter than n, or empty.
+        shorter than n, or empty. movie_id must be an int; a bool is
+        rejected too, since True would otherwise be looked up as movie 1.
         """
-        if n < 1:
-            raise ValueError("n must be at least 1.")
+        if isinstance(movie_id, bool) or not isinstance(movie_id, int):
+            raise ValueError("movie_id must be an integer.")
+        _check_n(n)
 
         matrix = self.feature_matrix
         if movie_id not in matrix.row_of:
@@ -153,12 +161,17 @@ class RecommendationService:
 
         scores = cosine_scores(matrix.vector_for(movie_id), matrix)
         ranked = top_n(scores, matrix, n, exclude_ids={movie_id})
-        # A score of 0 means that theres no genre im common, so the movie
+        # A score of 0 means there is no genre in common, so the movie
         # isn't similar at all.
+        return self._to_recommendations(
+            (similar_id, score) for similar_id, score in ranked if score > 0
+        )
+
+    def _to_recommendations(self, ranked):
+        # (movie_id, score) pairs from top_n → Recommendations for the GUI.
         return [
-            Recommendation(movie=self._movies[similar_id], score=score)
-            for similar_id, score in ranked
-            if score > 0
+            Recommendation(movie=self._movies[movie_id], score=score)
+            for movie_id, score in ranked
         ]
 
     def popular(self, n=10, exclude_ids=()):
@@ -168,8 +181,7 @@ class RecommendationService:
         (FR-08). It reads straight from the repository and never builds the
         feature matrix, so a new user sees results right away.
         """
-        if n < 1:
-            raise ValueError("n must be at least 1.")
+        _check_n(n)
 
         exclude_ids = set(exclude_ids)
         # Ask for extra rows so n movies are left after removing the excluded ones.
