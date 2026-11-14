@@ -35,29 +35,8 @@ class MovieCard(QWidget):
             Qt.AlignmentFlag.AlignCenter
         )
 
-        poster_path = getattr(movie, "poster_path", None)
+        self._load_poster()
 
-        if poster_path:
-            full_poster_path = Path(poster_path)
-
-            if not full_poster_path.is_absolute():
-                full_poster_path = self.dataset_root / full_poster_path
-
-            pixmap = QPixmap(str(full_poster_path))
-
-            if not pixmap.isNull():
-                self.poster_label.setPixmap(
-                    pixmap.scaled(
-                        100,
-                        150,
-                        Qt.AspectRatioMode.KeepAspectRatio,
-                        Qt.TransformationMode.SmoothTransformation,
-                    )
-                )
-            else:
-                self.poster_label.setText("No Poster")
-        else:
-            self.poster_label.setText("No Poster")
         # Movie information
         details = QVBoxLayout()
 
@@ -102,6 +81,31 @@ class MovieCard(QWidget):
                 Qt.WidgetAttribute.WA_TransparentForMouseEvents,
                 True,
             )
+
+    def _load_poster(self):
+        poster_path = getattr(self.movie, "poster_path", None)
+
+        if poster_path:
+            full_poster_path = Path(poster_path)
+
+            if not full_poster_path.is_absolute():
+                full_poster_path = self.dataset_root / full_poster_path
+
+            pixmap = QPixmap(str(full_poster_path))
+
+            if not pixmap.isNull():
+                self.poster_label.setPixmap(
+                    pixmap.scaled(
+                        100,
+                        150,
+                        Qt.AspectRatioMode.KeepAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation,
+                    )
+                )
+                return
+
+        self.poster_label.setText("No Poster")
+
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
             self.movie_selected.emit(self.movie.movie_id)

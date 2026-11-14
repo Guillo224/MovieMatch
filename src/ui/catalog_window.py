@@ -18,6 +18,7 @@ from src.ui.movie_card import MovieCard
 
 class CatalogWindow(QWidget):
     open_account = pyqtSignal()
+    open_recommendations = pyqtSignal()
     movie_selected = pyqtSignal(int)
 
     def __init__(
@@ -47,11 +48,16 @@ class CatalogWindow(QWidget):
 
         self.account_button = QPushButton("My Account")
         account_layout.addWidget(self.account_button)
+        self.recommendations_button = QPushButton("Recommendations")
+        account_layout.addWidget(self.recommendations_button)
 
         layout.addLayout(account_layout)
 
         self.account_button.clicked.connect(
             self.open_account.emit
+        )
+        self.recommendations_button.clicked.connect(
+            self.open_recommendations.emit
         )
 
         # Search controls
