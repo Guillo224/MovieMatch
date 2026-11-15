@@ -14,7 +14,7 @@ for the benchmark are in [performance_baseline.md](performance_baseline.md)
 
 | Environment | Python | Tests | Benchmark vs NFR-02 | GUI flows |
 |---|---|---|---|---|
-| Windows 11 | 3.14.0 | 296 passed | Passes (warm 1.2 ms, cold 222 ms; bound 0.5 s) | Passed, with the findings below |
+| Windows 11 | 3.14.0 | 353 passed, 1 xfailed | Passes (warm 1.2 ms, cold 222 ms; bound 0.5 s) | Passed, with the findings below; recommendations pending, More Like This blocked |
 | Ubuntu/WSL2 | Pending | Pending | Pending | Pending |
 
 ## Windows 11
@@ -28,13 +28,20 @@ for the benchmark are in [performance_baseline.md](performance_baseline.md)
 | Python | 3.14.0, project `.venv` |
 | PyQt6 / Qt | 6.11.0 / 6.11.0 |
 | NumPy | 2.5.3 |
-| Commit | `7b8d9d2` (`main` after merging !29, #21) |
+| Commit | `81becc2` (#29 branch with `main` merged in: #21, #25, #30 and the watchlist GUI) |
 | Dataset | `data/movies.db` and `assets/posters/` from the #11 archive |
 
 ### Test suite
 
-`python -m pytest -q`: **296 passed**, 0 failed, 0 skipped. The tests that
-need the real catalog (`data/movies.db`) ran, so none were skipped.
+`python -m pytest -q` on 2026-11-14: **353 passed, 1 xfailed**, 0 failed,
+0 skipped. The tests that need the real catalog (`data/movies.db`) ran, so
+none were skipped.
+
+The expected failure is
+`tests/test_repository_integrity.py::test_rating_must_be_a_half_star_step`,
+added in #30 to document a known low-priority defect: `RatingRepository`
+accepts ratings that are not half-star steps (e.g. 3.27). `RatingService`
+already rejects them, so users cannot reach it.
 
 ### GUI checklist
 
@@ -50,8 +57,8 @@ Run manually with `python -m src.main` on 2026-11-13.
 | Rating: no selection warning, save, reopen, update | Pass | |
 | Watchlist: add, remove, persists after logout/login | Pass | |
 | Account: back to catalog, log out, delete with wrong and correct password | Pass | |
-| Personalized and Popular recommendations | **Blocked** | The recommendations page is not connected to the GUI yet (#25) |
-| More Like This | **Blocked** | Same as above (#25). Covered by the service tests and the benchmark |
+| Personalized and Popular recommendations | **Pending** | The recommendations page was connected in #25; manual check not done yet |
+| More Like This | **Blocked** | Not connected to the GUI: `get_similar_movies` has no caller in `src/main.py` or `src/ui/`. Integration pending in Sprint 4. Covered by the service tests and the benchmark |
 
 No Python traceback appeared in the terminal and no dialog showed a stack trace
 during the checklist.
@@ -112,7 +119,8 @@ section.
 
 ### Coverage
 
-Measured with pytest-cov on the same commit (`--cov=src`): **68%** total.
+Measured with pytest-cov on commit `7b8d9d2`, before #25, #30 and the
+watchlist GUI were merged (`--cov=src`): **68%** total.
 Excluding `src/main.py` and the one-time data pipeline scripts
 (`data_loader.py`, `dataset_packaging.py`, `tmdb_enrichment.py`,
 `tmdb_reconciliation.py`), coverage is **87.7%**. By layer: services 96.2%,
