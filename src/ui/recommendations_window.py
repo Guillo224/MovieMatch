@@ -10,7 +10,6 @@ from PyQt6.QtWidgets import (
 from src.services.recommendation_service import RecommendationService
 from src.ui.movie_card import MovieCard
 
-
 class _RecommendationWorker(QThread):
     completed = pyqtSignal(int, object)
     failed = pyqtSignal(int, str)
@@ -28,7 +27,6 @@ class _RecommendationWorker(QThread):
             self.failed.emit(self._request_id, str(error))
         else:
             self.completed.emit(self._request_id, result)
-
 
 class RecommendationsWindow(QWidget):
     movie_selected = pyqtSignal(int)
@@ -135,6 +133,13 @@ class RecommendationsWindow(QWidget):
         self._workers.discard(worker)
         worker.deleteLater()
 
+    def wait_for_workers(self):
+        """Wait for active recommendation workers to finish."""
+        for worker in tuple(self._workers):
+            if worker.isRunning():
+                worker.wait()
+
     def closeEvent(self, event):
         self._invalidate_requests()
         super().closeEvent(event)
+

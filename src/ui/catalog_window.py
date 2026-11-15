@@ -20,6 +20,7 @@ class CatalogWindow(QWidget):
     open_account = pyqtSignal()
     open_recommendations = pyqtSignal()
     movie_selected = pyqtSignal(int)
+    exit_requested = pyqtSignal()
 
     def __init__(
         self,
@@ -245,3 +246,10 @@ class CatalogWindow(QWidget):
 
         # Return to the first page and reload default results.
         self.new_search()
+
+    def closeEvent(self, event):
+        super().closeEvent(event)
+
+        if event.isAccepted():
+            self.exit_requested.emit()
+

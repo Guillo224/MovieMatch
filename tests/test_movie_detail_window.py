@@ -22,8 +22,7 @@ from src.models.movie import Movie
 from src.services.catalog_service import CatalogService
 from src.services.rating_service import RatingService
 from src.services.watchlist_service import WatchlistService
-from src.ui.movie_detail_window import MovieDetailWindow, RATING_CHOICES
-
+from src.ui.movie_detail_window import MovieDetailWindow
 
 @pytest.fixture(scope="module")
 def app():
@@ -219,16 +218,13 @@ def pick_rating(detail, value):
     detail.rating_combo.setCurrentIndex(detail.rating_combo.findData(value))
     detail.rate_button.click()
 
-
 def test_rating_choices_use_half_star_scale(app, service, tmp_path, user_id):
     detail = make_window(service, tmp_path / "test_movies.db", user_id)
 
     values = [detail.rating_combo.itemData(i) for i in range(detail.rating_combo.count())]
-    assert values == RATING_CHOICES
     assert values == [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0]
 
     detail.close()
-
 
 def test_controls_are_disabled_without_a_user(app, service, tmp_path, user_id):
     detail = make_window(service, tmp_path / "test_movies.db", user_id)
@@ -356,3 +352,383 @@ def test_watchlist_state_updates_when_switching_users(
     assert WatchlistRepository(db_path).is_in_watchlist(user_id, 1)
 
     detail.close()
+
+# ---------- similar movies integration (FR-10) ----------
+
+def test_detail_window_without_recommendation_service(app, service):
+    """Movie details remain available without recommendations."""
+    detail = MovieDetailWindow(service)
+
+    detail.show_movie(1)
+
+    assert detail.title_label.text() == "Toy Story"
+    assert detail.similar_status_label.text() == (
+        "Similar movies are unavailable."
+    )
+    assert not detail.similar_scroll_area.isVisible()
+
+    detail.close()
+
+def test_similar_movies_load_into_carousel(app, service, qtbot):
+    """The carousel displays six movies returned by the recommendation service."""
+    from types import SimpleNamespace
+
+    class FakeRecommendationService:
+        def get_similar_movies(self, movie_id, n=6):
+            movies = [
+                Movie(100 + i, f"Similar Movie {i}", 2020)
+                for i in range(n)
+            ]
+            return [SimpleNamespace(movie=movie) for movie in movies]
+
+    detail = MovieDetailWindow(
+        service,
+        recommendation_service=FakeRecommendationService(),
+    )
+
+    try:
+        detail.show_movie(1)
+
+        # Wait for the background worker to deliver its results to Qt.
+        qtbot.waitUntil(
+            lambda: detail.similar_status_label.text() == "6 similar movie(s).",
+            timeout=5000,
+        )
+
+        cards = [
+            item.widget()
+            for i in range(detail.similar_layout.count())
+            if (item := detail.similar_layout.itemAt(i)).widget() is not None
+        ]
+
+        assert len(cards) == 6
+        assert cards[0].movie.title == "Similar Movie 0"
+        assert cards[-1].movie.title == "Similar Movie 5"
+
+    finally:
+        detail.wait_for_workers()
+        detail.close()
+
+def test_similar_movies_handles_empty_results(app, service, qtbot):
+    """Display a helpful message when no similar movies are found."""
+
+    class EmptyRecommendationService:
+        def get_similar_movies(self, movie_id, n=6):
+            return []
+
+    detail = MovieDetailWindow(
+        service,
+        recommendation_service=EmptyRecommendationService(),
+    )
+
+    try:
+        detail.show_movie(1)
+
+        qtbot.waitUntil(
+            lambda: detail.similar_status_label.text()
+            == "No similar movies found.",
+            timeout=5000,
+        )
+
+        assert detail.similar_layout.count() == 0
+        assert detail.title_label.text() == "Toy Story"
+
+    finally:
+        detail.wait_for_workers()
+        detail.close()
+
+def test_similar_movies_handles_service_error(app, service, qtbot):
+    """Show an error without crashing the movie details window."""
+
+    class FailingRecommendationService:
+        def get_similar_movies(self, movie_id, n=6):
+            raise RuntimeError("Recommendation service unavailable")
+
+    detail = MovieDetailWindow(
+        service,
+        recommendation_service=FailingRecommendationService(),
+    )
+
+    try:
+        detail.show_movie(1)
+
+        qtbot.waitUntil(
+            lambda: "Unable to load similar movies:"
+            in detail.similar_status_label.text(),
+            timeout=5000,
+        )
+
+        assert (
+            detail.similar_status_label.text()
+            == "Unable to load similar movies: Recommendation service unavailable"
+        )
+        assert detail.similar_layout.count() == 0
+        assert detail.title_label.text() == "Toy Story"
+
+    finally:
+        detail.wait_for_workers()
+        detail.close()
+
+def test_similar_movies_ignores_stale_results(app, service):
+    """Recommendations from an older movie request must be ignored."""
+    from types import SimpleNamespace
+
+    detail = MovieDetailWindow(service)
+
+    try:
+        detail.show_movie(1)
+        old_request_id = detail._similar_request_id
+
+        # Switch to another movie.
+        detail.show_movie(2)
+
+        # Simulate a delayed result from the previous request.
+        old_results = [
+            SimpleNamespace(
+                movie=Movie(100, "Outdated Recommendation", 2020)
+            )
+        ]
+
+        detail._show_similar_movies(old_request_id, old_results)
+
+        assert detail.title_label.text() == "Jumanji"
+        assert detail.similar_layout.count() == 0
+        assert detail.similar_status_label.text() == (
+            "Similar movies are unavailable."
+        )
+
+    finally:
+        detail.close()
+
+
+def test_similar_movies_ignores_stale_errors(app, service):
+    """An outdated request must not overwrite the current status."""
+    detail = MovieDetailWindow(service)
+
+    try:
+        detail.show_movie(1)
+        old_request_id = detail._similar_request_id
+
+        detail.show_movie(2)
+
+        # Simulate an error from the first movie's request.
+        detail._show_similar_error(
+            old_request_id,
+            "Old request failed",
+        )
+
+        assert detail.title_label.text() == "Jumanji"
+        assert detail.similar_status_label.text() == (
+            "Similar movies are unavailable."
+        )
+
+    finally:
+        detail.close()
+
+
+def test_clicking_similar_movie_opens_its_details(
+    app, service, qtbot
+):
+    """Clicking a recommendation navigates to the selected movie."""
+    from types import SimpleNamespace
+    from PyQt6.QtCore import Qt
+    from src.ui.movie_card import MovieCard
+
+    class FakeRecommendationService:
+        def get_similar_movies(self, movie_id, n=6):
+            if movie_id == 1:
+                return [
+                    SimpleNamespace(
+                        movie=Movie(2, "Jumanji", 1995)
+                    )
+                ]
+            return []
+
+    detail = MovieDetailWindow(
+        service,
+        recommendation_service=FakeRecommendationService(),
+    )
+
+    try:
+        detail.show_movie(1)
+
+        qtbot.waitUntil(
+            lambda: detail.similar_status_label.text()
+            == "1 similar movie(s).",
+            timeout=5000,
+        )
+
+        cards = detail.similar_container.findChildren(MovieCard)
+
+        assert len(cards) == 1
+        assert cards[0].movie.movie_id == 2
+
+        # Simulate clicking the recommendation card.
+        qtbot.mouseClick(
+            cards[0],
+            Qt.MouseButton.LeftButton,
+        )
+
+        assert detail.title_label.text() == "Jumanji"
+        assert detail._movie_id == 2
+
+        qtbot.waitUntil(
+            lambda: detail.similar_status_label.text()
+            == "No similar movies found.",
+            timeout=5000,
+        )
+
+    finally:
+        detail.wait_for_workers()
+        detail.close()
+
+
+def test_carousel_scrolls_with_mouse_wheel(
+    app, service, qtbot
+):
+    """Mouse-wheel input over the carousel scrolls horizontally."""
+    from types import SimpleNamespace
+
+    from PyQt6.QtCore import Qt, QPoint, QPointF
+    from PyQt6.QtGui import QWheelEvent
+
+    class FakeRecommendationService:
+        def get_similar_movies(self, movie_id, n=6):
+            return [
+                SimpleNamespace(
+                    movie=Movie(
+                        100 + i,
+                        f"Similar Movie {i}",
+                        2020,
+                    )
+                )
+                for i in range(n)
+            ]
+
+    detail = MovieDetailWindow(
+        service,
+        recommendation_service=FakeRecommendationService(),
+    )
+
+    try:
+        detail.resize(900, 700)
+        detail.show_movie(1)
+
+        qtbot.waitUntil(
+            lambda: detail.similar_status_label.text()
+            == "6 similar movie(s).",
+            timeout=5000,
+        )
+
+        scrollbar = (
+            detail.similar_scroll_area.horizontalScrollBar()
+        )
+
+        qtbot.waitUntil(
+            lambda: scrollbar.maximum() > 0,
+            timeout=5000,
+        )
+
+        # Begin at the leftmost position.
+        scrollbar.setValue(0)
+
+        viewport = detail.similar_scroll_area.viewport()
+
+        # Simulate scrolling down while hovering over
+        # the carousel rather than its scrollbar.
+        wheel_event = QWheelEvent(
+            QPointF(100, 100),
+            QPointF(100, 100),
+            QPoint(0, 0),
+            QPoint(0, -120),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.ScrollUpdate,
+            False,
+        )
+
+        app.sendEvent(viewport, wheel_event)
+
+        assert scrollbar.value() > 0
+
+    finally:
+        detail.wait_for_workers()
+        detail.close()
+
+def test_carousel_scrolls_when_wheel_is_over_movie_card(
+    app, service, qtbot
+):
+    """Mouse-wheel input over a movie card scrolls the carousel."""
+    from types import SimpleNamespace
+
+    from PyQt6.QtCore import Qt, QPoint, QPointF
+    from PyQt6.QtGui import QWheelEvent
+    from src.ui.movie_card import MovieCard
+
+    class FakeRecommendationService:
+        def get_similar_movies(self, movie_id, n=6):
+            return [
+                SimpleNamespace(
+                    movie=Movie(
+                        100 + i,
+                        f"Similar Movie {i}",
+                        2020,
+                    )
+                )
+                for i in range(n)
+            ]
+
+    detail = MovieDetailWindow(
+        service,
+        recommendation_service=FakeRecommendationService(),
+    )
+
+    try:
+        detail.resize(900, 700)
+        detail.show_movie(1)
+
+        qtbot.waitUntil(
+            lambda: detail.similar_status_label.text()
+            == "6 similar movie(s).",
+            timeout=5000,
+        )
+
+        scrollbar = detail.similar_scroll_area.horizontalScrollBar()
+
+        qtbot.waitUntil(
+            lambda: scrollbar.maximum() > 0,
+            timeout=5000,
+        )
+
+        cards = detail.similar_container.findChildren(MovieCard)
+
+        assert len(cards) == 6
+
+        # Start at the leftmost position.
+        scrollbar.setValue(0)
+
+        # Target the movie card itself, not the scroll area's viewport.
+        card = cards[0]
+        local_pos = QPoint(20, 20)
+        global_pos = card.mapToGlobal(local_pos)
+
+        wheel_event = QWheelEvent(
+            QPointF(local_pos),
+            QPointF(global_pos),
+            QPoint(0, 0),
+            QPoint(0, -120),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.ScrollUpdate,
+            False,
+        )
+
+        app.sendEvent(card, wheel_event)
+
+        # The event should propagate to the horizontal scroll area.
+        assert scrollbar.value() > 0
+
+    finally:
+        detail.wait_for_workers()
+        detail.close()
+

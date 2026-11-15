@@ -8,27 +8,64 @@ RatingService and WatchlistService, so the window never touches SQL.
 
 from pathlib import Path
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QThread, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QPixmap
+from PyQt6.QtCore import QEvent
+
 from PyQt6.QtWidgets import (
     QWidget,
     QLabel,
     QVBoxLayout,
     QHBoxLayout,
+    QLayout,
     QMessageBox,
     QComboBox,
     QPushButton,
+    QScrollArea,
 )
 
 from src.database.errors import DatabaseError, RecordNotFoundError
 from src.models.movie import Movie
+from src.ui.movie_card import MovieCard
 from src.services.catalog_service import CatalogService
 from src.services.rating_service import RatingService
 from src.services.watchlist_service import WatchlistService
+from src.services.recommendation_service import RecommendationService
 
-# Half-star scale from 0.5 to 5.0 (revised FR-04).
-RATING_CHOICES = [step / 2 for step in range(1, 11)]
+class HorizontalScrollArea(QScrollArea):
+    """Use the mouse wheel to scroll the carousel horizontally."""
 
+    def wheelEvent(self, event):
+        scrollbar = self.horizontalScrollBar()
+
+        delta = event.pixelDelta().y()
+
+        if not delta:
+            delta = event.angleDelta().y()
+
+        if delta:
+            scrollbar.setValue(scrollbar.value() - delta)
+            event.accept()
+        else:
+            super().wheelEvent(event)
+
+class _SimilarMoviesWorker(QThread):
+    completed = pyqtSignal(int, object)
+    failed = pyqtSignal(int, str)
+
+    def __init__(self, service, movie_id, request_id):
+        super().__init__()
+        self._service = service
+        self._movie_id = movie_id
+        self._request_id = request_id
+
+    def run(self):
+        try:
+            results = self._service.get_similar_movies(self._movie_id, n=6)
+        except Exception as error:
+            self.failed.emit(self._request_id, str(error))
+        else:
+            self.completed.emit(self._request_id, results)
 
 class MovieDetailWindow(QWidget):
     def __init__(
@@ -37,6 +74,7 @@ class MovieDetailWindow(QWidget):
         dataset_root: str | Path = ".",
         rating_service: RatingService | None = None,
         watchlist_service: WatchlistService | None = None,
+        recommendation_service: RecommendationService | None = None,
     ):
         super().__init__()
 
@@ -47,11 +85,14 @@ class MovieDetailWindow(QWidget):
         # older tests that only pass a CatalogService keep working).
         self._ratings = rating_service
         self._watchlist = watchlist_service
+        self._recommendations = recommendation_service
 
         # main.py sets the user after login. The movie is set in show_movie.
         # Until both are known, the rating and watchlist controls stay off.
         self._user_id = None
         self._movie_id = None
+        self._similar_request_id = 0
+        self._similar_workers = set()
 
         self.setWindowTitle("MovieMatch - Movie details")
         self.setMinimumWidth(650)
@@ -60,8 +101,12 @@ class MovieDetailWindow(QWidget):
         self._build_layout()
         self._refresh_user_controls()
 
-    # ---------- building the window ----------
+    @staticmethod
+    def _generate_rating_choices() -> list[float]:
+        """Generate ratings from 0.5 to 5.0 in half-star increments."""
+        return [step / 2 for step in range(1, 11)]
 
+    # ---------- building the window ----------
     def _build_widgets(self):
         self.title_label = QLabel()
         self.title_label.setStyleSheet("font-size: 18px; font-weight: bold;")
@@ -84,11 +129,10 @@ class MovieDetailWindow(QWidget):
             Qt.AlignmentFlag.AlignCenter
         )
 
-        # A combo box instead of a free number field, so the user can
-        # only pick valid half-star values.
         self.rating_combo = QComboBox()
         self.rating_combo.setPlaceholderText("Choose")
-        for value in RATING_CHOICES:
+
+        for value in self._generate_rating_choices():
             self.rating_combo.addItem(f"{value:.1f} ★", value)
 
         self.rate_button = QPushButton("Rate")
@@ -99,10 +143,40 @@ class MovieDetailWindow(QWidget):
         self.watchlist_button = QPushButton("Add to Watchlist")
         self.watchlist_button.clicked.connect(self._toggle_watchlist)
 
-    def _build_layout(self):
-        layout = QHBoxLayout()
+        self._build_similar_widgets()
 
+    def _build_similar_widgets(self):
+        """Initialize the similar-movie status and horizontal scroll area."""
+        self.similar_status_label = QLabel("Open a movie to see similar titles.")
+        self.similar_status_label.setObjectName("similar_status_label")
+
+        self.similar_container = QWidget()
+        self.similar_layout = QHBoxLayout(self.similar_container)
+        self.similar_layout.setSizeConstraint(
+            QLayout.SizeConstraint.SetMinAndMaxSize
+        )
+
+        self.similar_scroll_area = HorizontalScrollArea()
+        self.similar_scroll_area.setWidgetResizable(True)
+        self.similar_scroll_area.setWidget(self.similar_container)
+        self.similar_scroll_area.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self.similar_scroll_area.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self.similar_container.setMinimumHeight(190)
+        self.similar_scroll_area.setMinimumHeight(210)
+        self.similar_scroll_area.setMaximumHeight(240)
+
+    def _build_layout(self):
+        # Main vertical layout for the entire window.
+        main_layout = QVBoxLayout()
+
+        # Top section: poster on the left, details on the right.
+        movie_layout = QHBoxLayout()
         details_layout = QVBoxLayout()
+
         details_layout.addWidget(self.title_label)
         details_layout.addWidget(self.info_label)
         details_layout.addWidget(self.genres_label)
@@ -121,10 +195,24 @@ class MovieDetailWindow(QWidget):
         details_layout.addWidget(self.watchlist_button)
         details_layout.addStretch()
 
-        layout.addWidget(self.poster_label)
-        layout.addLayout(details_layout, 1)
+        movie_layout.addWidget(self.poster_label)
+        movie_layout.addLayout(details_layout, 1)
 
-        self.setLayout(layout)
+        # Add the top section to the window.
+        main_layout.addLayout(movie_layout)
+
+        # Bottom section: full-width More Like This carousel.
+        main_layout.addSpacing(16)
+        self._build_similar_layout(main_layout)
+        main_layout.addStretch()
+
+        self.setLayout(main_layout)
+
+    def _build_similar_layout(self, main_layout: QVBoxLayout):
+        """Add the More Like This section to the movie-details layout."""
+        main_layout.addWidget(QLabel("More Like This"))
+        main_layout.addWidget(self.similar_status_label)
+        main_layout.addWidget(self.similar_scroll_area)
 
     def _load_poster(self, movie: Movie):
         self.poster_label.clear()
@@ -179,6 +267,7 @@ class MovieDetailWindow(QWidget):
         self._movie_id = movie_id
         self._fill(movie)
         self._refresh_user_controls()
+        self._load_similar_movies(movie_id)
 
         self.show()
         # Bring the window to the front if it was already open.
@@ -194,6 +283,66 @@ class MovieDetailWindow(QWidget):
         self.cast_label.setText("Cast: " + (", ".join(movie.cast_names) or "Not available"))
         self.synopsis_label.setText(movie.synopsis or "No synopsis available.")
         self._load_poster(movie)
+
+    def _clear_similar_movies(self):
+        while self.similar_layout.count():
+            item = self.similar_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+
+    def _load_similar_movies(self, movie_id):
+        self._similar_request_id += 1
+        request_id = self._similar_request_id
+        self._clear_similar_movies()
+        if self._recommendations is None:
+            self.similar_status_label.setText("Similar movies are unavailable.")
+            self.similar_scroll_area.hide()
+            return
+        self.similar_scroll_area.show()
+        self.similar_status_label.setText("Loading similar movies...")
+        worker = _SimilarMoviesWorker(
+            self._recommendations, movie_id, request_id
+        )
+        self._similar_workers.add(worker)
+        worker.completed.connect(self._show_similar_movies)
+        worker.failed.connect(self._show_similar_error)
+        worker.finished.connect(lambda w=worker: self._similar_worker_finished(w))
+        worker.start()
+
+    @pyqtSlot(int, object)
+    def _show_similar_movies(self, request_id, results):
+        if request_id != self._similar_request_id or self._movie_id is None:
+            return
+        self._clear_similar_movies()
+        if not results:
+            self.similar_status_label.setText("No similar movies found.")
+            return
+        self.similar_status_label.setText(f"{len(results)} similar movie(s).")
+
+        for recommendation in results:
+            card = MovieCard(recommendation.movie, self.dataset_root)
+
+            card.installEventFilter(self)
+
+            for child in card.findChildren(QWidget):
+                child.installEventFilter(self)
+
+            card.setFixedWidth(280)
+            card.movie_selected.connect(self.show_movie)
+            self.similar_layout.addWidget(card)
+
+        self.similar_layout.addStretch()
+
+    @pyqtSlot(int, str)
+    def _show_similar_error(self, request_id, message):
+        if request_id != self._similar_request_id or self._movie_id is None:
+            return
+        self._clear_similar_movies()
+        self.similar_status_label.setText(f"Unable to load similar movies: {message}")
+
+    def _similar_worker_finished(self, worker):
+        self._similar_workers.discard(worker)
+        worker.deleteLater()
 
     @staticmethod
     def _format_info(movie):
@@ -280,3 +429,20 @@ class MovieDetailWindow(QWidget):
             self._show_watchlist_state()
         except DatabaseError as error:
             QMessageBox.critical(self, "Could not update your watchlist", str(error))
+
+    def closeEvent(self, event):
+        self._similar_request_id += 1
+        super().closeEvent(event)
+
+    def wait_for_workers(self):
+        """Wait for active similar-movie requests to finish."""
+        for worker in tuple(self._similar_workers):
+            worker.wait()
+
+    def eventFilter(self, watched, event):
+        """Forward mouse-wheel events from movie cards to the carousel."""
+        if event.type() == QEvent.Type.Wheel:
+            self.similar_scroll_area.wheelEvent(event)
+            return True
+
+        return super().eventFilter(watched, event)
