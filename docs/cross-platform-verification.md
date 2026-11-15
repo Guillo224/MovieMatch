@@ -14,7 +14,7 @@ for the benchmark are in [performance_baseline.md](performance_baseline.md)
 
 | Environment | Python | Tests | Benchmark vs NFR-02 | GUI flows |
 |---|---|---|---|---|
-| Windows 11 | 3.14.0 | 296 passed | Pending | Passed, with the findings below |
+| Windows 11 | 3.14.0 | 296 passed | Passes (warm 1.2 ms, cold 222 ms; bound 0.5 s) | Passed, with the findings below |
 | Ubuntu/WSL2 | Pending | Pending | Pending | Pending |
 
 ## Windows 11
@@ -146,16 +146,50 @@ recommendation 96.1%, database 89.9%, ui 78.6%. `login_window.py` and
 
 ## Recommendation benchmark
 
-> Pending. Run with `python -m scripts.benchmark_recommendations` (median of
-> 7 runs, n=10) on each environment and compare against the #21 results.
+Run with `python -m scripts.benchmark_recommendations` (median of 7 repeats,
+n=10, 15,947 movies in the feature matrix) and compared against the #21
+results from [performance_baseline.md](performance_baseline.md). Ubuntu/WSL2
+is pending.
 
-| Scenario | #21 (Windows) | Windows | Ubuntu/WSL2 |
-|---|---:|---:|---:|
-| (a) Personalized, cold (builds the matrix) | 222.39 ms | | |
-| (b) Personalized, warm | 1.26 ms | | |
-| (c) Popular | 9.85 ms | | |
-| (d) More Like This, warm | 0.37 ms | | |
+| Scenario | #21 (Windows) | Windows | Windows vs #21 | Ubuntu/WSL2 |
+|---|---:|---:|---:|---:|
+| (a) Personalized, cold (builds the matrix) | 222.39 ms | 222.25 ms | −0.1% | |
+| (b) Personalized, warm | 1.26 ms | 1.23 ms | −2.4% | |
+| (c) Popular | 9.85 ms | 9.47 ms | −3.9% | |
+| (d) More Like This, warm | 0.37 ms | 0.35 ms | −5.4% | |
+
+### Windows run
+
+- **Date and commit:** 2026-11-14, commit `81becc2` (#29 branch with `main`
+  merged in, which includes the recommendations GUI from #25 and the
+  case-insensitive username index from #30). Neither change touches
+  `src/recommendation/` or `RecommendationService`.
+- **Conditions:** same laptop as #20 and #21 (AMD Ryzen AI 9 365), on AC power,
+  Windows power mode "Best performance", heavy applications closed. Total CPU
+  load before the run was 1–4%, and the WSL2 virtual machine was running but
+  idle.
+- **Repeatability:** a second run straight after gave 214.74 ms (a),
+  1.25 ms (b), 9.77 ms (c) and 0.35 ms (d), all within 4% of the first run.
+  The first run's cold maximum (331.06 ms) is a single slow repeat; its median
+  is not affected.
+- **Cleanup:** the temporary `__bench_*` user was removed after each run.
+
+All four scenarios are within about 5% of #21, which is the same run-to-run
+noise seen between #20 and #21. The changes merged since #21 did not change
+recommendation performance on Windows.
 
 ### Evaluation against NFR-02
+
+On Windows every scenario is far below the 0.5 s bound used for NFR-02
+(see [performance_baseline.md](performance_baseline.md)):
+
+- **(b) Warm personalized** and **(d) More Like This** take about 1.2 ms and
+  0.35 ms, which is about 400× and 1,400× below the bound.
+- **(c) Popular** takes about 9.5 ms, about 50× below the bound.
+- **(a) Cold** takes about 222 ms, under half the bound. It is paid once per
+  session, on the first personalized or More Like This call, while the matrix
+  is built.
+
+**Result on Windows: passes NFR-02.**
 
 ### Recommendation correctness
