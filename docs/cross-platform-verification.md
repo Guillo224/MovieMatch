@@ -14,7 +14,7 @@ for the benchmark are in [performance_baseline.md](performance_baseline.md)
 
 | Environment | Python | Tests | Benchmark vs NFR-02 | GUI flows |
 |---|---|---|---|---|
-| Windows 11 | 3.14.0 | 353 passed, 1 xfailed | Passes (warm 1.2 ms, cold 222 ms; bound 0.5 s) | Passed, with the findings below; recommendations pending, More Like This blocked |
+| Windows 11 | 3.14.0 | 353 passed, 1 xfailed | Passes (warm 1.2 ms, cold 222 ms; bound 0.5 s) | Passed, with the findings below; Popular recommendations pending, More Like This blocked |
 | Ubuntu/WSL2 | Pending | Pending | Pending | Pending |
 
 ## Windows 11
@@ -57,7 +57,8 @@ Run manually with `python -m src.main` on 2026-11-13.
 | Rating: no selection warning, save, reopen, update | Pass | |
 | Watchlist: add, remove, persists after logout/login | Pass | |
 | Account: back to catalog, log out, delete with wrong and correct password | Pass | |
-| Personalized and Popular recommendations | **Pending** | The recommendations page was connected in #25; manual check not done yet |
+| Personalized recommendations | Pass | Checked on 2026-11-14 after #25: the page shows 10 movies that match the genres the user rated |
+| Popular recommendations (user without 5 ratings) | **Pending** | Manual check not done yet |
 | More Like This | **Blocked** | Not connected to the GUI: `get_similar_movies` has no caller in `src/main.py` or `src/ui/`. Integration pending in Sprint 4. Covered by the service tests and the benchmark |
 
 No Python traceback appeared in the terminal and no dialog showed a stack trace
@@ -119,13 +120,22 @@ section.
 
 ### Coverage
 
-Measured with pytest-cov on commit `7b8d9d2`, before #25, #30 and the
-watchlist GUI were merged (`--cov=src`): **68%** total.
-Excluding `src/main.py` and the one-time data pipeline scripts
-(`data_loader.py`, `dataset_packaging.py`, `tmdb_enrichment.py`,
-`tmdb_reconciliation.py`), coverage is **87.7%**. By layer: services 96.2%,
-recommendation 96.1%, database 89.9%, ui 78.6%. `login_window.py` and
-`register_window.py` have no GUI tests yet (0%).
+Measured with pytest-cov 7.1.0 on commit `81becc2`
+(`python -m pytest --cov=src`, 353 passed, 1 xfailed).
+
+| Scope | Statements | Missed | Coverage |
+|---|---:|---:|---:|
+| All of `src/` | 2,262 | 702 | **69.0%** |
+| `src/` excluding `main.py` and the data pipeline scripts | 1,592 | 179 | **88.8%** |
+
+The excluded files are `src/main.py` (the composition root, 0%) and the
+one-time data pipeline scripts `data_loader.py`, `dataset_packaging.py`,
+`tmdb_enrichment.py` and `tmdb_reconciliation.py`. The tests do not run them,
+and the app does not use them at run time.
+
+By layer: services 96.2%, recommendation 96.1%, database 92.7%, ui 81.5%,
+validation 94.3%, models 100%. The new `recommendations_window.py` (#25) is at
+95%. `login_window.py` and `register_window.py` still have no GUI tests (0%).
 
 ## Ubuntu/WSL2
 
