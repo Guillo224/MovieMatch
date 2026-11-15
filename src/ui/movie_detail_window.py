@@ -206,23 +206,15 @@ class MovieDetailWindow(QWidget):
         return "  ·  ".join(parts)
 
     # ---------- rating and watchlist ----------
+    # Refactored refresh_user_controls into two methods
 
     def _refresh_user_controls(self):
-        # Turns the controls on or off and shows this user's current
-        # rating and watchlist state for the open movie.
+        # Determine whether the controls can be used.
         ready = self._user_id is not None and self._movie_id is not None
         can_rate = ready and self._ratings is not None
         can_use_watchlist = ready and self._watchlist is not None
 
-        self.rating_combo.setEnabled(can_rate)
-        self.rate_button.setEnabled(can_rate)
-        self.watchlist_button.setEnabled(can_use_watchlist)
-
-        if not can_rate:
-            self.rating_combo.setCurrentIndex(-1)
-            self.user_rating_label.setText("Log in to rate this movie.")
-        if not can_use_watchlist:
-            self.watchlist_button.setText("Add to Watchlist")
+        self._configure_user_controls(can_rate, can_use_watchlist)
 
         try:
             if can_rate:
@@ -231,6 +223,22 @@ class MovieDetailWindow(QWidget):
                 self._show_watchlist_state()
         except DatabaseError as error:
             QMessageBox.critical(self, "Could not load your data", str(error))
+
+
+    def _configure_user_controls(
+        self, can_rate: bool, can_use_watchlist: bool
+    ) -> None:
+        self.rating_combo.setEnabled(can_rate)
+        self.rate_button.setEnabled(can_rate)
+        self.watchlist_button.setEnabled(can_use_watchlist)
+
+        if not can_rate:
+            self.rating_combo.setCurrentIndex(-1)
+            self.user_rating_label.setText("Log in to rate this movie.")
+
+        if not can_use_watchlist:
+            self.watchlist_button.setText("Add to Watchlist")
+
 
     def _show_current_rating(self):
         rating = self._ratings.get_rating(self._user_id, self._movie_id)

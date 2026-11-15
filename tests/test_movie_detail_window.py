@@ -309,3 +309,50 @@ def test_rating_and_watchlist_persist_in_a_new_session(app, service, tmp_path, u
     assert second.watchlist_button.text() == "Remove from Watchlist"
 
     second.close()
+
+
+def test_watchlist_state_updates_when_switching_users(
+    app, service, tmp_path, user_id
+):
+    db_path = tmp_path / "test_movies.db"
+
+    # Create a second user in the same database.
+    second_user = UserRepository(db_path).create_user(
+        "guillermo", "hash", "salt"
+    )
+
+    detail = make_window(service, db_path, user_id)
+    detail.show_movie(1)
+
+    # User A adds Toy Story to their watchlist.
+    assert detail.watchlist_button.text() == "Add to Watchlist"
+
+    detail.watchlist_button.click()
+
+    assert detail.watchlist_button.text() == "Remove from Watchlist"
+    assert WatchlistRepository(db_path).is_in_watchlist(user_id, 1)
+
+    # User A logs out.
+    detail.set_user(None)
+
+    assert not detail.watchlist_button.isEnabled()
+    assert detail.watchlist_button.text() == "Add to Watchlist"
+
+    # User B logs in and opens the same movie.
+    detail.set_user(second_user.user_id)
+    detail.show_movie(1)
+
+    assert detail.watchlist_button.isEnabled()
+    assert detail.watchlist_button.text() == "Add to Watchlist"
+    assert not WatchlistRepository(db_path).is_in_watchlist(
+        second_user.user_id, 1
+    )
+
+    # User A logs back in.
+    detail.set_user(user_id)
+    detail.show_movie(1)
+
+    assert detail.watchlist_button.text() == "Remove from Watchlist"
+    assert WatchlistRepository(db_path).is_in_watchlist(user_id, 1)
+
+    detail.close()

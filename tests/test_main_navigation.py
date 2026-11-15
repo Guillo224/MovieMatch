@@ -35,6 +35,11 @@ def test_catalog_account_button_emits_signal(app, tmp_path, monkeypatch):
 
     assert received == [True]
 
+    recommendations = []
+    window.open_recommendations.connect(lambda: recommendations.append(True))
+    window.recommendations_button.click()
+    assert recommendations == [True]
+
     window.close()
 
 
