@@ -81,6 +81,7 @@ def main():
         dataset_root=dataset_root,
         rating_service=rating_service,
         watchlist_service=watchlist_service,
+        recommendation_service=recommendation_service,
     )
 
     # Initialize application windows.
@@ -382,62 +383,60 @@ def main():
         show_rating_onboarding()
         print("Favorite genres saved:", genres)
 
+    def shutdown_application():
+        """Close MovieMatch windows and finish background work."""
+        detail_window.close()
+        recommendations_window.close()
+
+        detail_window.wait_for_workers()
+        recommendations_window.wait_for_workers()
+
+        for window in (
+            login_window,
+            register_window,
+            onboarding_window,
+            rating_onboarding_window,
+        ):
+            window.close()
+
+        if account_window is not None:
+            account_window.close()
+
+        app.quit()
 
     # Connect authentication and window navigation signals.
-    login_window.open_register.connect(
-        show_register
-    )
+    login_window.open_register.connect(show_register)
 
-    login_window.login_successful.connect(
-        show_home
-    )
+    login_window.login_successful.connect(show_home)
 
-    register_window.back_to_login.connect(
-        show_login
-    )
+    register_window.back_to_login.connect(show_login)
 
-    catalog_window.open_account.connect(
-        show_account
-    )
-    catalog_window.open_recommendations.connect(
-        show_recommendations
-    )
+    catalog_window.open_account.connect(show_account)
 
-    recommendations_window.movie_selected.connect(
-        detail_window.show_movie
-    )
+    catalog_window.open_recommendations.connect(show_recommendations)
+
+    catalog_window.exit_requested.connect(shutdown_application)
+
+    recommendations_window.movie_selected.connect(detail_window.show_movie)
+
     recommendations_window.back_to_catalog.connect(show_catalog)
 
-    catalog_window.movie_selected.connect(
-        detail_window.show_movie
-    )
+    catalog_window.movie_selected.connect(detail_window.show_movie)
 
-    onboarding_window.browse_requested.connect(
-        show_catalog
-    )
+    onboarding_window.browse_requested.connect(show_catalog)
 
-    onboarding_window.genres_selected.connect(
-       save_favorite_genres
-    )
+    onboarding_window.genres_selected.connect(save_favorite_genres)
 
-    rating_onboarding_window.ratings_submitted.connect(
-       submit_onboarding_ratings
-    )
+    rating_onboarding_window.ratings_submitted.connect(submit_onboarding_ratings)
 
     # FR-08: Save individual ratings immediately when selected.
-    rating_onboarding_window.rating_changed.connect(
-        save_onboarding_rating
-    )
+    rating_onboarding_window.rating_changed.connect(save_onboarding_rating)
 
-    rating_onboarding_window.rating_removal_requested.connect(
-        remove_onboarding_rating
-    )
+    rating_onboarding_window.rating_removal_requested.connect(remove_onboarding_rating)
 
     # FR-08: Allow incomplete users to browse the catalog.
     # Their onboarding status remains unchanged.
-    rating_onboarding_window.browse_requested.connect(
-        show_catalog
-    )
+    rating_onboarding_window.browse_requested.connect(show_catalog)
 
     login_window.show()
 
