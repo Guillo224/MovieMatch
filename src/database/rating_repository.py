@@ -14,6 +14,12 @@ from src.models.rating import Rating
 MIN_RATING = 0.5
 MAX_RATING = 5.0
 
+# Base query for reading ratings; _row_to_rating reads these same columns.
+RATING_SELECT = """
+    SELECT user_id, movie_id, rating, rated_at
+      FROM ratings
+"""
+
 
 def _row_to_rating(row):
     return Rating(
@@ -53,11 +59,7 @@ class RatingRepository(BaseRepository):
     def get_rating(self, user_id, movie_id):
         with self.database.transaction() as connection:
             row = connection.execute(
-                """
-                SELECT user_id, movie_id, rating, rated_at
-                  FROM ratings
-                 WHERE user_id = ? AND movie_id = ?
-                """,
+                RATING_SELECT + " WHERE user_id = ? AND movie_id = ?",
                 (user_id, movie_id),
             ).fetchone()
 
@@ -71,9 +73,8 @@ class RatingRepository(BaseRepository):
         # rowid breaks ties when two ratings have the same timestamp.
         with self.database.transaction() as connection:
             rows = connection.execute(
-                """
-                SELECT user_id, movie_id, rating, rated_at
-                  FROM ratings
+                RATING_SELECT
+                + """
                  WHERE user_id = ?
                  ORDER BY rated_at DESC, rowid DESC
                 """,
