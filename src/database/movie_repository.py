@@ -68,42 +68,6 @@ class MovieRepository:
             return None
         return row_to_movie(row)
 
-    def search_by_title(self, text, limit=50):
-        # Case-insensitive search, most rated movies first (FR-03).
-        text = text.strip()
-        if not text:
-            return []
-
-        with self.database.transaction() as connection:
-            rows = connection.execute(
-                MOVIE_SELECT
-                + """
-                 WHERE m.title LIKE ? ESCAPE '\\'
-                 ORDER BY m.rating_count DESC, m.title
-                 LIMIT ?
-                """,
-                (f"%{_escape_like(text)}%", limit),
-            ).fetchall()
-        return [row_to_movie(row) for row in rows]
-
-    def get_movies_by_genre(self, genre, limit=50, min_ratings=0):
-        with self.database.transaction() as connection:
-            rows = connection.execute(
-                MOVIE_SELECT
-                + """
-                 WHERE m.rating_count >= ?
-                   AND EXISTS (SELECT 1
-                                 FROM movie_genres mg
-                                 JOIN genres g ON g.genre_id = mg.genre_id
-                                WHERE mg.movie_id = m.movie_id
-                                  AND g.name = ? COLLATE NOCASE)
-                 ORDER BY m.rating_count DESC, m.title
-                 LIMIT ?
-                """,
-                (min_ratings, genre, limit),
-            ).fetchall()
-        return [row_to_movie(row) for row in rows]
-
     def get_popular_movies(self, limit=20, min_ratings=50):
         # Most rated movies, for the onboarding screen (FR-08).
         # min_ratings=50 matches the threshold the team picked for ml-32m.

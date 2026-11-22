@@ -26,3 +26,9 @@ refactoring as it happens:
 | Extract Method (#24) | `src/ui/movie_detail_window.py`, `_build_widgets` | Similar-movie widget initialization was inline → extracted into `_build_similar_widgets()` | Mixed Responsibilities | 17 focused tests passed |
 | Extract Method (FR-04) | `src/ui/movie_detail_window.py`, `_build_widgets()` | Replaced the module-level `RATING_CHOICES` list with `_generate_rating_choices()`, separating rating generation from GUI initialization while preserving the half-star scale | Module-level mutable state / Mixed Responsibilities | 17 focused tests passed |
 | Extract Method (#24) | `src/ui/movie_detail_window.py`, `_build_layout()` | Extracted the creation of the More Like This layout section into `_build_similar_layout()` | Mixed Responsibilities | Focused tests passed |
+
+## Issue #33 - Refactoring of Pablo's earlier issues (#2, #6, #9, #12, #15, #22, #23, #24, #30)
+
+| Name | Location | Before → after | Smell | Tests passed |
+|---|---|---|---|---|
+| Remove Dead Code (#33, code from #9) | `src/database/movie_repository.py`, `MovieRepository.search_by_title`, `MovieRepository.get_movies_by_genre` | Two query methods with no callers in `src/`, `tests/` or `scripts/` (replaced by `search_movies` in #6) → removed (36 lines). Their title `LIKE` and genre `EXISTS` filters still live in `search_movies` | Dead Code (also duplicated the filters in `search_movies`) | Yes: 362 passed, 1 xfailed (same as before the change) |
