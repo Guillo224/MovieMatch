@@ -14,7 +14,7 @@ from pathlib import Path
 
 from db.db_init import DEFAULT_DB_PATH
 from src.database.connection import Database
-from src.database.movie_repository import MOVIE_SELECT, row_to_movie
+from src.database.movie_repository import MOVIE_SELECT, fetch_movies
 
 
 class WatchlistRepository:
@@ -57,14 +57,13 @@ class WatchlistRepository:
     def get_watchlist(self, user_id):
         # The user's movies, most recently added first.
         # rowid breaks ties when two were added in the same second.
-        with self.database.transaction() as connection:
-            rows = connection.execute(
-                MOVIE_SELECT
-                + """
-                  JOIN watchlist w ON w.movie_id = m.movie_id
-                 WHERE w.user_id = ?
-                 ORDER BY w.added_at DESC, w.rowid DESC
-                """,
-                (user_id,),
-            ).fetchall()
-        return [row_to_movie(row) for row in rows]
+        return fetch_movies(
+            self.database,
+            MOVIE_SELECT
+            + """
+              JOIN watchlist w ON w.movie_id = m.movie_id
+             WHERE w.user_id = ?
+             ORDER BY w.added_at DESC, w.rowid DESC
+            """,
+            (user_id,),
+        )

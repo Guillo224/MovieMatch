@@ -45,6 +45,13 @@ def row_to_movie(row):
     )
 
 
+def fetch_movies(database, query, params):
+    """Run a movie query (built on MOVIE_SELECT) and return one Movie per row."""
+    with database.transaction() as connection:
+        rows = connection.execute(query, params).fetchall()
+    return [row_to_movie(row) for row in rows]
+
+
 def _escape_like(text):
     # In LIKE, % and _ are wildcards. Escape them so a search for "50%"
     # looks for that exact text instead of matching everything.
@@ -71,17 +78,16 @@ class MovieRepository:
     def get_popular_movies(self, limit=20, min_ratings=50):
         # Most rated movies, for the onboarding screen (FR-08).
         # min_ratings=50 matches the threshold the team picked for ml-32m.
-        with self.database.transaction() as connection:
-            rows = connection.execute(
-                MOVIE_SELECT
-                + """
-                 WHERE m.rating_count >= ?
-                 ORDER BY m.rating_count DESC, m.title
-                 LIMIT ?
-                """,
-                (min_ratings, limit),
-            ).fetchall()
-        return [row_to_movie(row) for row in rows]
+        return fetch_movies(
+            self.database,
+            MOVIE_SELECT
+            + """
+             WHERE m.rating_count >= ?
+             ORDER BY m.rating_count DESC, m.title
+             LIMIT ?
+            """,
+            (min_ratings, limit),
+        )
     
 
     # FR-08 (Issue #13): Retrieve popular movies for first-time onboarding.
@@ -157,9 +163,7 @@ class MovieRepository:
         query += " ORDER BY m.rating_count DESC, m.title LIMIT ? OFFSET ?"
         params.extend([limit, offset])
 
-        with self.database.transaction() as connection:
-            rows = connection.execute(query, params).fetchall()
-        return [row_to_movie(row) for row in rows]
+        return fetch_movies(self.database, query, params)
 
     def get_all_genres(self):
         with self.database.transaction() as connection:
