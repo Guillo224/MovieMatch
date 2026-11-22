@@ -76,7 +76,7 @@ class MovieRepository:
         return row_to_movie(row)
 
     def get_popular_movies(self, limit=20, min_ratings=50):
-        # Most rated movies, for the onboarding screen (FR-08).
+        # Used for the onboarding screen (FR-08).
         # min_ratings=50 matches the threshold the team picked for ml-32m.
         return fetch_movies(
             self.database,
@@ -88,7 +88,6 @@ class MovieRepository:
             """,
             (min_ratings, limit),
         )
-    
 
     # FR-08 (Issue #13): Retrieve popular movies for first-time onboarding.
     # Matches ANY of the user's selected favorite genres (OR logic).
@@ -124,15 +123,12 @@ class MovieRepository:
 
         return [row_to_movie(row) for row in rows]
 
-    # Function added for issue #6
-    
     def search_movies(self, title=None, genre=None, limit=50, offset=0):
         # Main query for the Catalog screen (FR-03, issue #6).
         # - No filters: browse the whole catalog one page at a time.
         # - title and/or genre: only movies that match every filter given.
-        # Same order as the other queries: most rated first, then by title.
         # The GUI asks for the next page with offset (page 2 = offset 50).
-        
+
         if limit < 1 or offset < 0:
             raise ValueError("limit must be at least 1 and offset can't be negative.")
 
@@ -213,7 +209,6 @@ class MovieRepository:
             # Replace the movie's genres with the new list.
             connection.execute("DELETE FROM movie_genres WHERE movie_id = ?", (movie.movie_id,))
             for name in movie.genres:
-                # Add the genre if it's new, then link it to the movie.
                 connection.execute("INSERT OR IGNORE INTO genres (name) VALUES (?)", (name,))
                 connection.execute(
                     """

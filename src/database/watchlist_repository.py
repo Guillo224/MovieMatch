@@ -1,7 +1,3 @@
-# watchlist_repository python script
-
-# This script handles the watchlist operations of Movielens
-
 """
 watchlist_repository.py - Watchlist persistence operations (FR-06, issue #9).
 
@@ -24,7 +20,6 @@ class WatchlistRepository:
 
     def add_to_watchlist(self, user_id, movie_id):
         # Returns True if it was added, False if it was already there.
-        # DO NOTHING skips the insert instead of failing on the duplicate.
         # A missing user or movie still raises RecordNotFoundError.
         with self.database.transaction() as connection:
             cursor = connection.execute(
