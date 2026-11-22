@@ -11,7 +11,6 @@ CREATE TABLE IF NOT EXISTS users (
     created_at          TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
--- New changes to schema for issue #30
 -- Usernames are unique ignoring upper/lower case, so "pablo" and "Pablo"
 -- cannot be two different accounts (issue #30). An index is used instead of
 -- changing the column, because CREATE TABLE IF NOT EXISTS never updates a

@@ -1,6 +1,3 @@
-# movies.py python script
-# Use for movie display in the software (Movielens)
-
 from dataclasses import dataclass, field
 
 
