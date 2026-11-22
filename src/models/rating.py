@@ -1,16 +1,7 @@
-# rating.py python script
-
-# This script implements the rating functionalities for
-# the Movielens software
-# It lets the user rate a movie over again and replaces a previous given score
-# Adds user rating to the media that is qualified
-# All user ratings, incluiding the more recent ones
-# Counts amount of ratings as well as the option to delete that rating that was given
-
 from dataclasses import dataclass
 
 
-@dataclass
+@dataclass(frozen=True)
 class Rating:
     user_id: int
     movie_id: int
