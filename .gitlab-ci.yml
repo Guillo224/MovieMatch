@@ -17,4 +17,18 @@ test_job:
 
   script:
     - echo "Running MovieMatch automated tests..."
-    - python -m pytest -q
+    - python -m pytest -q --cov=src --cov-report=term-missing
+
+  # GitLab reads the TOTAL line of the coverage report and shows it on the MR.
+  coverage: '/TOTAL.*\s+(\d+%)$/'
+
+# Dependency scan (Lecture 08, OWASP A06). allow_failure keeps a new advisory
+# from blocking merges; the job still shows as a warning in the pipeline.
+dependency_scan:
+  stage: test
+  image: python:3.14
+
+  script:
+    - python -m pip install --upgrade pip
+    - python -m pip install pip-audit
+    - pip-audit -r requirements-dev.txt
