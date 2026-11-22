@@ -6,10 +6,7 @@ fields from the enrichment issues (#3, #5). Genres come from the
 genres / movie_genres tables and are returned as a list on each Movie.
 """
 
-from pathlib import Path
-
-from db.db_init import DEFAULT_DB_PATH
-from src.database.connection import Database
+from src.database.base_repository import BaseRepository
 from src.models.movie import Movie
 
 # Base query for every movie lookup. The subquery joins all the genres
@@ -58,11 +55,7 @@ def _escape_like(text):
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-class MovieRepository:
-    def __init__(self, db_path=DEFAULT_DB_PATH):
-        self.db_path = Path(db_path)
-        self.database = Database(self.db_path)
-
+class MovieRepository(BaseRepository):
     # ---------- queries ----------
 
     def get_movie(self, movie_id):

@@ -6,10 +6,7 @@ They're separate from movies.avg_rating, the MovieLens community average,
 which is only used for display and onboarding.
 """
 
-from pathlib import Path
-
-from db.db_init import DEFAULT_DB_PATH
-from src.database.connection import Database
+from src.database.base_repository import BaseRepository
 from src.database.errors import InvalidDataError
 from src.models.rating import Rating
 
@@ -27,11 +24,7 @@ def _row_to_rating(row):
     )
 
 
-class RatingRepository:
-    def __init__(self, db_path=DEFAULT_DB_PATH):
-        self.db_path = Path(db_path)
-        self.database = Database(self.db_path)
-
+class RatingRepository(BaseRepository):
     def rate_movie(self, user_id, movie_id, rating):
         # Rating the same movie again replaces the old value.
         # We check the range here too, so the user gets a clear message

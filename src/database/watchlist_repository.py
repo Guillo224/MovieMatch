@@ -6,18 +6,11 @@ so get_watchlist() returns Movie objects using the same query as
 MovieRepository.
 """
 
-from pathlib import Path
-
-from db.db_init import DEFAULT_DB_PATH
-from src.database.connection import Database
+from src.database.base_repository import BaseRepository
 from src.database.movie_repository import MOVIE_SELECT, fetch_movies
 
 
-class WatchlistRepository:
-    def __init__(self, db_path=DEFAULT_DB_PATH):
-        self.db_path = Path(db_path)
-        self.database = Database(self.db_path)
-
+class WatchlistRepository(BaseRepository):
     def add_to_watchlist(self, user_id, movie_id):
         # Returns True if it was added, False if it was already there.
         # A missing user or movie still raises RecordNotFoundError.
