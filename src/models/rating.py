@@ -10,7 +10,7 @@
 from dataclasses import dataclass
 
 
-@dataclass
+@dataclass(frozen=True)
 class Rating:
     user_id: int
     movie_id: int
