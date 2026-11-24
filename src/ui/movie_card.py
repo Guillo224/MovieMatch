@@ -11,7 +11,6 @@ from PyQt6.QtCore import Qt, pyqtSignal
 
 from src.models.movie import Movie
 
-
 class MovieCard(QWidget):
     movie_selected = pyqtSignal(int)
 
