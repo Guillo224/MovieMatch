@@ -1,3 +1,4 @@
+
 from PyQt6.QtWidgets import (
     QWidget,
     QLabel,
@@ -6,11 +7,11 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
     QMessageBox,
 )
+from PyQt6.QtCore import pyqtSignal, Qt
 
 from src.services.auth_service import AuthService
 from src.ui.password_field import PasswordField
-from PyQt6.QtCore import pyqtSignal, Qt
-
+from src.ui.keyboard_button import KeyboardButton
 
 class LoginWindow(QWidget):
     open_register = pyqtSignal()
@@ -27,22 +28,30 @@ class LoginWindow(QWidget):
         # Username
         self.username_input = QLineEdit()
         self.username_input.setPlaceholderText("Username")
+        self.username_input.setAccessibleName("Username")
 
-        # Password
-       # Password with visibility toggle
+        # Password with visibility toggle
         self.password_input = PasswordField(
             placeholder="Password"
         )
 
         # Login button
-        self.login_button = QPushButton("Login")
+        self.login_button = KeyboardButton("Login")
         self.login_button.clicked.connect(
             self.handle_login
         )
 
-        # Register Button 
-        self.register_button = QPushButton("Create Account")
+        # Keyboard submission
+        self.username_input.returnPressed.connect(
+            self.handle_login
+        )
 
+        self.password_input.returnPressed.connect(
+            self.handle_login
+        )
+
+        # Register button
+        self.register_button = KeyboardButton("Create Account")
         self.register_button.clicked.connect(
             self.open_register.emit
         )
@@ -97,6 +106,7 @@ class LoginWindow(QWidget):
             "Create an account to start rating movies "
             "and get personalized recommendations."
         )
+
         register_description.setWordWrap(True)
 
         self.register_button.setText("Create a Free Account")
@@ -135,6 +145,32 @@ class LoginWindow(QWidget):
         main_layout.addStretch(1)
 
         self.setLayout(main_layout)
+
+        # Explicit keyboard navigation order
+        self.setTabOrder(
+            self.username_input,
+            self.password_input.input,
+        )
+
+        self.setTabOrder(
+            self.password_input.input,
+            self.password_input.toggle_button,
+        )
+
+        self.setTabOrder(
+            self.password_input.toggle_button,
+            self.login_button,
+        )
+
+        self.setTabOrder(
+            self.login_button,
+            self.register_button,
+        )
+
+    def showEvent(self, event):
+        """Set initial keyboard focus when login is displayed."""
+        super().showEvent(event)
+        self.username_input.setFocus()
 
     def handle_login(self):
         username = self.username_input.text()

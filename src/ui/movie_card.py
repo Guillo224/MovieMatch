@@ -1,7 +1,6 @@
 from pathlib import Path
 
 from PyQt6.QtWidgets import (
-    QWidget,
     QLabel,
     QHBoxLayout,
     QVBoxLayout,
@@ -10,8 +9,9 @@ from PyQt6.QtGui import QPixmap
 from PyQt6.QtCore import Qt, pyqtSignal
 
 from src.models.movie import Movie
+from src.ui.styled_widget import StyledWidget
 
-class MovieCard(QWidget):
+class MovieCard(StyledWidget):
     movie_selected = pyqtSignal(int)
 
     def __init__(
@@ -74,6 +74,24 @@ class MovieCard(QWidget):
 
         # Make the card and its labels respond to selection.
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAccessibleName(str(movie.title))
+        self.setAccessibleDescription(
+            "Press Enter or Space to view movie details."
+        )
+
+        self.setObjectName("movieCard")
+
+        self.setStyleSheet("""
+            QWidget#movieCard {
+                border: 2px solid transparent;
+                border-radius: 6px;
+            }
+
+            QWidget#movieCard:focus {
+                border: 2px solid #3B82F6;
+            }
+        """)
 
         for label in self.findChildren(QLabel):
             label.setAttribute(
@@ -110,3 +128,17 @@ class MovieCard(QWidget):
             self.movie_selected.emit(self.movie.movie_id)
 
         super().mousePressEvent(event)
+
+    def keyPressEvent(self, event):
+        if event.key() in (
+            Qt.Key.Key_Return,
+            Qt.Key.Key_Enter,
+            Qt.Key.Key_Space,
+        ):
+            if not event.isAutoRepeat():
+                self.movie_selected.emit(self.movie.movie_id)
+
+            event.accept()
+            return
+
+        super().keyPressEvent(event)

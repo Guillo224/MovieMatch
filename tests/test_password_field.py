@@ -1,3 +1,5 @@
+import pytest
+
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QLineEdit
 
@@ -95,3 +97,111 @@ def test_password_fields_are_independent(qtbot):
     assert password.input.echoMode() == QLineEdit.EchoMode.Normal
     assert confirmation.input.echoMode() == QLineEdit.EchoMode.Password
     assert confirmation.text() == "MovieMatch123"
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        Qt.Key.Key_Return,
+        Qt.Key.Key_Enter,
+    ],
+)
+def test_password_return_pressed_signal(qtbot, key):
+    field = PasswordField()
+    qtbot.addWidget(field)
+    field.show()
+
+    field.setText("MovieMatch123")
+
+    with qtbot.waitSignal(
+        field.returnPressed,
+        timeout=1000,
+    ):
+        qtbot.keyClick(field.input, key)
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        Qt.Key.Key_Return,
+        Qt.Key.Key_Enter,
+        Qt.Key.Key_Space,
+    ],
+)
+def test_password_keyboard_visibility_toggle(qtbot, key):
+    field = PasswordField()
+    qtbot.addWidget(field)
+    field.show()
+
+    field.setText("MovieMatch123")
+
+    qtbot.keyClick(field.toggle_button, key)
+
+    assert field.input.echoMode() == QLineEdit.EchoMode.Normal
+    assert field.toggle_button.text() == "Hide"
+    assert field.text() == "MovieMatch123"
+
+    qtbot.keyClick(field.toggle_button, key)
+
+    assert field.input.echoMode() == QLineEdit.EchoMode.Password
+    assert field.toggle_button.text() == "Show"
+    assert field.text() == "MovieMatch123"
+
+
+@pytest.mark.parametrize(
+    "placeholder",
+    ["Password", "Confirm Password"],
+)
+def test_password_accessible_name(qtbot, placeholder):
+    field = PasswordField(placeholder=placeholder)
+    qtbot.addWidget(field)
+
+    assert field.input.accessibleName() == placeholder
+
+
+def test_visibility_button_accessible_name(qtbot):
+    field = PasswordField()
+    qtbot.addWidget(field)
+
+    assert field.toggle_button.accessibleName() == "Show password"
+
+    field.toggle_button.setChecked(True)
+
+    assert field.toggle_button.accessibleName() == "Hide password"
+
+    field.toggle_button.setChecked(False)
+
+    assert field.toggle_button.accessibleName() == "Show password"
+
+
+def test_password_focus_proxy(qtbot):
+    field = PasswordField()
+    qtbot.addWidget(field)
+
+    assert field.focusProxy() is field.input
+
+
+def test_password_tab_navigation(qtbot):
+    field = PasswordField()
+    qtbot.addWidget(field)
+
+    field.show()
+    field.activateWindow()
+    field.setFocus()
+
+    qtbot.waitUntil(
+        lambda: field.input.hasFocus(),
+        timeout=2000,
+    )
+
+    qtbot.keyClick(field.input, Qt.Key.Key_Tab)
+
+    assert field.toggle_button.hasFocus()
+
+    qtbot.keyClick(
+        field.toggle_button,
+        Qt.Key.Key_Tab,
+        modifier=Qt.KeyboardModifier.ShiftModifier,
+    )
+
+    assert field.input.hasFocus()

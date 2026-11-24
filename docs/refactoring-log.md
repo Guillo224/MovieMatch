@@ -47,3 +47,13 @@ refactoring as it happens:
 | Name | Location | Before → after | Smell | Tests passed |
 |---|---|---|---|---|
 | Extract Method (#35) | `src/services/recommendation_service.py`, `recommend_from_ratings` | Profile building, `cosine_scores`, `top_n` and `_to_recommendations` all inline → `_rank(profile, n, exclude_ids)` holds the scoring and ranking; `recommend_from_ratings` only builds the rating profile and calls it. Done before the functional change, so the favorite-genre and blended profiles reuse `_rank` instead of copying the same three lines | Duplicated code (would have been) | Yes: 362 passed, 1 xfailed (same as before the change) |
+
+## Phase 2 - Keyboard Navigation
+
+| Name | Location | Before → after | Smell | Tests passed |
+|---|---|---|---|---|
+| Extract Superclass (Keyboard Navigation) | `src/ui/movie_card.py`, `src/ui/styled_widget.py` | Moved generic `paintEvent()` implementation from MovieCard into a reusable StyledWidget superclass while preserving rendering and selection behavior | Potential Duplicated Code | Full regression suite passed before and after refactoring |
+| Reuse Extracted Function (Keyboard Navigation) | `src/ui/catalog_window.py`, `clear_results()`; `src/ui/layout_utils.py` | Replaced duplicated layout-clearing loop with the existing `clear_layout()` utility while preserving navigator cleanup | Duplicated Code | 521 passed |
+| Reuse Extracted Function (Keyboard Navigation) | `src/ui/catalog_window.py`, `search_movies()`; `src/ui/movie_card_utils.py` | Replaced repeated movie card construction and signal connections with `create_movie_card()` while preserving navigator registration | Duplicated Code | 521 passed |
+| Extract Function (Keyboard Navigation) | `tests/conftest.py`, `tests/test_movie_card.py`, `tests/test_movie_list_navigator.py` | Consolidated duplicated movie object construction into a shared `make_movie` factory fixture to ensure consistent test attributes | Duplicated Code | 521 passed |
+| Remove Dead Code (Keyboard Navigation) | `tests/test_catalog_window.py` | Removed unused `Path` and `QPoint` imports and redundant local imports of `Qt`, `Movie`, and `MovieCard` | Dead Code / Redundant Code | 521 passed |
