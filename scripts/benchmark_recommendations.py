@@ -8,7 +8,7 @@ against. Run from the project root:
     python -m scripts.benchmark_recommendations
     python -m scripts.benchmark_recommendations --repeats 9 --n 10
 
-Four scenarios, each repeated and reported as median / min / max:
+Five scenarios, each repeated and reported as median / min / max:
 
   (a) cold:    the first personalized call on a new service, which loads the
                catalog and builds the feature matrix.
@@ -16,9 +16,14 @@ Four scenarios, each repeated and reported as median / min / max:
   (c) popular: the Popular fallback (onboarding not complete).
   (d) similar: More Like This (FR-10, issue #21) for the most-rated movie,
                reusing the cached matrix.
+  (e) blended: ratings blended with favorite genres (FR-08, issue #35), on
+               a service that reads favorite genres, matrix already cached.
+               Added after (a)-(d), which are unchanged so they stay
+               comparable with the documented baseline.
 
 It creates a temporary user (onboarding complete, five ratings) and always
-deletes it at the end; ON DELETE CASCADE removes its ratings, and saving a
+deletes it at the end; ON DELETE CASCADE removes its ratings and favorite
+genres (saved for (e) only), and saving a
 rating never changes the movies table, so the database is left as it was.
 This is not a test: pytest does not collect it and CI never runs it.
 """
@@ -34,6 +39,7 @@ from pathlib import Path
 
 import numpy as np
 
+from src.database.favorite_genre_repository import FavoriteGenreRepository
 from src.database.movie_repository import MovieRepository
 from src.database.rating_repository import RatingRepository
 from src.database.user_repository import UserRepository
@@ -43,6 +49,8 @@ DEFAULT_DB_PATH = Path("data") / "movies.db"
 MIN_REPEATS = 5
 # Five popular movies with different ratings, like a user finishing onboarding.
 ONBOARDING_RATINGS = (5.0, 4.5, 4.0, 3.5, 3.0)
+# Favorite genres for (e); both are columns of the ml-32m feature matrix.
+FAVORITE_GENRES = ("Comedy", "Horror")
 
 
 def _git_commit():
@@ -71,11 +79,12 @@ def _summary(samples):
     return statistics.median(samples), min(samples), max(samples)
 
 
-def _new_service(db_path, users):
+def _new_service(db_path, users, favorites=None):
     return RecommendationService(
         MovieRepository(db_path=db_path),
         RatingRepository(db_path=db_path),
         user_repository=users,
+        favorite_genre_repository=favorites,
     )
 
 
@@ -92,9 +101,11 @@ def _create_benchmark_user(users, ratings, picks):
     return user
 
 
-def _check_cleanup(users, ratings, user_id):
+def _check_cleanup(users, ratings, favorites, user_id):
     # Confirm the cleanup really happened before reporting anything.
-    if users.get_user_by_id(user_id) is not None or ratings.count_user_ratings(user_id):
+    if (users.get_user_by_id(user_id) is not None
+            or ratings.count_user_ratings(user_id)
+            or favorites.get_user_favorite_genres(user_id)):
         raise SystemExit(f"Cleanup failed: remove user {user_id} by hand.")
 
 
@@ -139,6 +150,22 @@ def _measure_similar(service, find_similar, repeats):
     return samples
 
 
+def _measure_blended(service, recommend, repeats):
+    # (e) Ratings blended with favorite genres. The untimed warm-up builds
+    # the matrix, so this is a warm number, comparable with (b).
+    recommend(service)
+    missing = set(FAVORITE_GENRES) - set(service.feature_matrix.genres)
+    if missing:
+        raise SystemExit(f"Favorite genres not in the matrix: {sorted(missing)}.")
+    samples = []
+    for _ in range(repeats):
+        elapsed, result = _time_ms(lambda: recommend(service))
+        if not result.personalized:
+            raise SystemExit("Expected blended results for the benchmark user.")
+        samples.append(elapsed)
+    return samples
+
+
 def _onboarding_picks(db_path):
     # The five most-rated eligible movies; the first is also the
     # More Like This query in (d).
@@ -153,6 +180,7 @@ def _onboarding_picks(db_path):
 def run_benchmark(db_path, repeats, n):
     users = UserRepository(db_path=db_path)
     ratings = RatingRepository(db_path=db_path)
+    favorites = FavoriteGenreRepository(db_path=db_path)
     picks = _onboarding_picks(db_path)
     samples = {}
     user = _create_benchmark_user(users, ratings, picks)
@@ -168,11 +196,15 @@ def run_benchmark(db_path, repeats, n):
         )
         samples["warm"] = _measure_warm(service, recommend, repeats)
         samples["similar"] = _measure_similar(service, find_similar, repeats)
+        favorites.save_user_favorite_genres(user.user_id, list(FAVORITE_GENRES))
+        samples["blended"] = _measure_blended(
+            _new_service(db_path, users, favorites), recommend, repeats
+        )
         users.set_onboarding_complete(user.user_id, complete=False)
         samples["popular"] = _measure_popular(service, recommend, repeats)
     finally:
         users.delete_user(user.user_id)
-    _check_cleanup(users, ratings, user.user_id)
+    _check_cleanup(users, ratings, favorites, user.user_id)
 
     results = {key: _summary(times) for key, times in samples.items()}
     results["catalog_size"] = len(service.feature_matrix.movie_ids)
@@ -196,6 +228,7 @@ def print_report(results, repeats, n):
         "warm": "(b) Personalized, warm (matrix cached)",
         "popular": "(c) Popular fallback",
         "similar": f"(d) More Like This, warm ({results['similar_to']})",
+        "blended": "(e) Ratings + favorite genres, warm (matrix cached)",
     }
     for key, label in labels.items():
         median, low, high = results[key]

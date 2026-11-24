@@ -18,7 +18,8 @@ class Recommendation:
 
 @dataclass
 class RecommendationResult:
-    # True when the items come from the user's own ratings (FR-05),
+    # True when the items are ranked from the user's profile: their own
+    # ratings (FR-05), their favorite genres (FR-08, #35) or both.
     # False when they are the Popular fallback (FR-08).
     personalized: bool
     # A new empty list for each result, so they don't share the same one.

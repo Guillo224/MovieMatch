@@ -1,7 +1,3 @@
-# watchlist_repository python script
-
-# This script handles the watchlist operations of Movielens
-
 """
 watchlist_repository.py - Watchlist persistence operations (FR-06, issue #9).
 
@@ -10,21 +6,13 @@ so get_watchlist() returns Movie objects using the same query as
 MovieRepository.
 """
 
-from pathlib import Path
-
-from db.db_init import DEFAULT_DB_PATH
-from src.database.connection import Database
-from src.database.movie_repository import MOVIE_SELECT, row_to_movie
+from src.database.base_repository import BaseRepository
+from src.database.movie_repository import MOVIE_SELECT, fetch_movies
 
 
-class WatchlistRepository:
-    def __init__(self, db_path=DEFAULT_DB_PATH):
-        self.db_path = Path(db_path)
-        self.database = Database(self.db_path)
-
+class WatchlistRepository(BaseRepository):
     def add_to_watchlist(self, user_id, movie_id):
         # Returns True if it was added, False if it was already there.
-        # DO NOTHING skips the insert instead of failing on the duplicate.
         # A missing user or movie still raises RecordNotFoundError.
         with self.database.transaction() as connection:
             cursor = connection.execute(
@@ -57,14 +45,13 @@ class WatchlistRepository:
     def get_watchlist(self, user_id):
         # The user's movies, most recently added first.
         # rowid breaks ties when two were added in the same second.
-        with self.database.transaction() as connection:
-            rows = connection.execute(
-                MOVIE_SELECT
-                + """
-                  JOIN watchlist w ON w.movie_id = m.movie_id
-                 WHERE w.user_id = ?
-                 ORDER BY w.added_at DESC, w.rowid DESC
-                """,
-                (user_id,),
-            ).fetchall()
-        return [row_to_movie(row) for row in rows]
+        return fetch_movies(
+            self.database,
+            MOVIE_SELECT
+            + """
+              JOIN watchlist w ON w.movie_id = m.movie_id
+             WHERE w.user_id = ?
+             ORDER BY w.added_at DESC, w.rowid DESC
+            """,
+            (user_id,),
+        )

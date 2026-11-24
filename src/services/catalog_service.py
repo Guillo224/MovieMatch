@@ -1,9 +1,5 @@
-
-#Done for issue #12: Integrate catalog/database layer with PyQt6
-
 """
 catalog_service.py - Business logic for the Catalog screen (FR-03, FR-07, FR-09, issue #12).
-*changes done to this script for (issue #22).
 
 This class sits between the PyQt6 windows and MovieRepository, so the GUI
 never touches SQL. Dependencies only go one way: ui -> services -> database.
@@ -23,19 +19,19 @@ class CatalogService:
         # that points to a small test database.
         self._movies = movie_repository
 
-    def search(self, title: str = "", genre: str | None = None, page: int = 1, 
+    def search(self, title: str = "", genre: str | None = None, page: int = 1,
                page_size: int | None = None) -> list[Movie]:
         # One call covers everything the Catalog needs: browse, search by
         # title, filter by genre, or both. Page 1 is the first page.
         # Without a page_size, PAGE_SIZE is used. It's read here instead of
         # in the signature so it always picks up the current value.
-        
+
         if page_size is None:
             page_size = PAGE_SIZE
-            
+
         if page < 1:
             raise ValueError("page must be 1 or higher.")
-        
+
         if page_size < 1:
             raise ValueError("page_size must be 1 or higher.")
 
