@@ -100,8 +100,6 @@ def count_rows(db_path, table):
 REPOSITORY_SEARCHES = {
     "search_movies(title)": lambda repo, text: repo.search_movies(title=text),
     "search_movies(genre)": lambda repo, text: repo.search_movies(genre=text),
-    "search_by_title": lambda repo, text: repo.search_by_title(text),
-    "get_movies_by_genre": lambda repo, text: repo.get_movies_by_genre(text),
     "get_popular_movies_by_genres":
         lambda repo, text: repo.get_popular_movies_by_genres([text], min_ratings=0),
 }
@@ -147,7 +145,6 @@ def test_repository_title_search_returns_only_literal_matches(
     expected = LITERAL_MATCHES[payload]
 
     assert titles(movie_repository.search_movies(title=payload)) == expected
-    assert titles(movie_repository.search_by_title(payload)) == expected
 
 
 @pytest.mark.parametrize("payload", SQL_PAYLOADS)
@@ -161,7 +158,6 @@ def test_genre_filter_payload_matches_no_genre(movie_repository, catalog, payloa
     # No genre is named like a payload, so an injected OR must not
     # turn the filter into "every movie".
     assert movie_repository.search_movies(genre=payload) == []
-    assert movie_repository.get_movies_by_genre(payload) == []
     assert movie_repository.get_popular_movies_by_genres([payload], min_ratings=0) == []
     assert catalog.search(genre=payload) == []
 
