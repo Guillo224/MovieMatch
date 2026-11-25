@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import (
     QMessageBox,
 )
 
+from src.ui.password_field import PasswordField
 from src.services.auth_service import AuthService
 from PyQt6.QtCore import pyqtSignal
 
@@ -27,19 +28,13 @@ class RegisterWindow(QWidget):
         self.username_input.setPlaceholderText("Username")
 
         # Password
-        self.password_input = QLineEdit()
-        self.password_input.setPlaceholderText("Password")
-        self.password_input.setEchoMode(
-            QLineEdit.EchoMode.Password
+        self.password_input = PasswordField(
+            placeholder="Password"
         )
 
         # Confirm password
-        self.confirm_password_input = QLineEdit()
-        self.confirm_password_input.setPlaceholderText(
-            "Confirm Password"
-        )
-        self.confirm_password_input.setEchoMode(
-            QLineEdit.EchoMode.Password
+        self.confirm_password_input = PasswordField(
+            placeholder="Confirm Password"
         )
 
         # Register button
@@ -56,12 +51,25 @@ class RegisterWindow(QWidget):
             self.back_to_login.emit
         )
 
+        self.password_requirements = QLabel(
+            "Password requirements:\n"
+            "• At least 8 characters\n"
+            "• No more than 72 UTF-8 bytes"
+        )
+
+        self.password_requirements.setWordWrap(True)
+
+        self.password_requirements.setStyleSheet(
+            "font-size: 11px; color: gray;"
+        )
+
         # Layout
         layout = QVBoxLayout()
 
         layout.addWidget(QLabel("Create an Account"))
         layout.addWidget(self.username_input)
         layout.addWidget(self.password_input)
+        layout.addWidget(self.password_requirements)
         layout.addWidget(self.confirm_password_input)
         layout.addWidget(self.register_button)
         layout.addWidget(self.back_button)
