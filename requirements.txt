@@ -1,6 +1,6 @@
-PyQt6
-pandas
-Pillow
-bcrypt
-requests
-numpy
+PyQt6==6.12.1
+pandas==3.1.1
+Pillow==13.0.0
+bcrypt==5.0.0
+requests==2.34.2
+numpy==2.5.5

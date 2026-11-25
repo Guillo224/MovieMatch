@@ -12,7 +12,13 @@ from src.recommendation.feature_vectors import (
     build_genre_vocabulary,
     validate_feature_matrix,
 )
-from src.recommendation.profile import build_user_profile
+from src.recommendation.profile import (
+    FAVORITE_GENRE_WEIGHT,
+    blend_profiles,
+    build_genre_profile,
+    build_user_profile,
+    usable_favorite_genres,
+)
 from src.recommendation.similarity import cosine_scores, top_n
 
 __all__ = [
@@ -22,7 +28,11 @@ __all__ = [
     "build_feature_matrix",
     "build_genre_vocabulary",
     "validate_feature_matrix",
+    "FAVORITE_GENRE_WEIGHT",
+    "blend_profiles",
+    "build_genre_profile",
     "build_user_profile",
+    "usable_favorite_genres",
     "cosine_scores",
     "top_n",
 ]

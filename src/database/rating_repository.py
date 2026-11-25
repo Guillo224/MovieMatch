@@ -6,16 +6,19 @@ They're separate from movies.avg_rating, the MovieLens community average,
 which is only used for display and onboarding.
 """
 
-from pathlib import Path
-
-from db.db_init import DEFAULT_DB_PATH
-from src.database.connection import Database
+from src.database.base_repository import BaseRepository
 from src.database.errors import InvalidDataError
 from src.models.rating import Rating
 
 # Same limits as the CHECK in schema.sql.
 MIN_RATING = 0.5
 MAX_RATING = 5.0
+
+# Base query for reading ratings; _row_to_rating reads these same columns.
+RATING_SELECT = """
+    SELECT user_id, movie_id, rating, rated_at
+      FROM ratings
+"""
 
 
 def _row_to_rating(row):
@@ -27,11 +30,7 @@ def _row_to_rating(row):
     )
 
 
-class RatingRepository:
-    def __init__(self, db_path=DEFAULT_DB_PATH):
-        self.db_path = Path(db_path)
-        self.database = Database(self.db_path)
-
+class RatingRepository(BaseRepository):
     def rate_movie(self, user_id, movie_id, rating):
         # Rating the same movie again replaces the old value.
         # We check the range here too, so the user gets a clear message
@@ -60,11 +59,7 @@ class RatingRepository:
     def get_rating(self, user_id, movie_id):
         with self.database.transaction() as connection:
             row = connection.execute(
-                """
-                SELECT user_id, movie_id, rating, rated_at
-                  FROM ratings
-                 WHERE user_id = ? AND movie_id = ?
-                """,
+                RATING_SELECT + " WHERE user_id = ? AND movie_id = ?",
                 (user_id, movie_id),
             ).fetchone()
 
@@ -78,9 +73,8 @@ class RatingRepository:
         # rowid breaks ties when two ratings have the same timestamp.
         with self.database.transaction() as connection:
             rows = connection.execute(
-                """
-                SELECT user_id, movie_id, rating, rated_at
-                  FROM ratings
+                RATING_SELECT
+                + """
                  WHERE user_id = ?
                  ORDER BY rated_at DESC, rowid DESC
                 """,

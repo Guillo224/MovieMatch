@@ -60,7 +60,8 @@ def main():
 
     rating_service = RatingService(rating_repository)
     recommendation_service = RecommendationService(
-        movie_repository, rating_repository, user_repository=user_repository
+        movie_repository, rating_repository, user_repository=user_repository,
+        favorite_genre_repository=favorite_genre_repository,
     )
     recommendations_window = RecommendationsWindow(
         recommendation_service, dataset_root=dataset_root

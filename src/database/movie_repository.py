@@ -6,10 +6,7 @@ fields from the enrichment issues (#3, #5). Genres come from the
 genres / movie_genres tables and are returned as a list on each Movie.
 """
 
-from pathlib import Path
-
-from db.db_init import DEFAULT_DB_PATH
-from src.database.connection import Database
+from src.database.base_repository import BaseRepository
 from src.models.movie import Movie
 
 # Base query for every movie lookup. The subquery joins all the genres
@@ -45,17 +42,20 @@ def row_to_movie(row):
     )
 
 
+def fetch_movies(database, query, params):
+    """Run a movie query (built on MOVIE_SELECT) and return one Movie per row."""
+    with database.transaction() as connection:
+        rows = connection.execute(query, params).fetchall()
+    return [row_to_movie(row) for row in rows]
+
+
 def _escape_like(text):
     # In LIKE, % and _ are wildcards. Escape them so a search for "50%"
     # looks for that exact text instead of matching everything.
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-class MovieRepository:
-    def __init__(self, db_path=DEFAULT_DB_PATH):
-        self.db_path = Path(db_path)
-        self.database = Database(self.db_path)
-
+class MovieRepository(BaseRepository):
     # ---------- queries ----------
 
     def get_movie(self, movie_id):
@@ -68,57 +68,19 @@ class MovieRepository:
             return None
         return row_to_movie(row)
 
-    def search_by_title(self, text, limit=50):
-        # Case-insensitive search, most rated movies first (FR-03).
-        text = text.strip()
-        if not text:
-            return []
-
-        with self.database.transaction() as connection:
-            rows = connection.execute(
-                MOVIE_SELECT
-                + """
-                 WHERE m.title LIKE ? ESCAPE '\\'
-                 ORDER BY m.rating_count DESC, m.title
-                 LIMIT ?
-                """,
-                (f"%{_escape_like(text)}%", limit),
-            ).fetchall()
-        return [row_to_movie(row) for row in rows]
-
-    def get_movies_by_genre(self, genre, limit=50, min_ratings=0):
-        with self.database.transaction() as connection:
-            rows = connection.execute(
-                MOVIE_SELECT
-                + """
-                 WHERE m.rating_count >= ?
-                   AND EXISTS (SELECT 1
-                                 FROM movie_genres mg
-                                 JOIN genres g ON g.genre_id = mg.genre_id
-                                WHERE mg.movie_id = m.movie_id
-                                  AND g.name = ? COLLATE NOCASE)
-                 ORDER BY m.rating_count DESC, m.title
-                 LIMIT ?
-                """,
-                (min_ratings, genre, limit),
-            ).fetchall()
-        return [row_to_movie(row) for row in rows]
-
     def get_popular_movies(self, limit=20, min_ratings=50):
-        # Most rated movies, for the onboarding screen (FR-08).
+        # Used for the onboarding screen (FR-08).
         # min_ratings=50 matches the threshold the team picked for ml-32m.
-        with self.database.transaction() as connection:
-            rows = connection.execute(
-                MOVIE_SELECT
-                + """
-                 WHERE m.rating_count >= ?
-                 ORDER BY m.rating_count DESC, m.title
-                 LIMIT ?
-                """,
-                (min_ratings, limit),
-            ).fetchall()
-        return [row_to_movie(row) for row in rows]
-    
+        return fetch_movies(
+            self.database,
+            MOVIE_SELECT
+            + """
+             WHERE m.rating_count >= ?
+             ORDER BY m.rating_count DESC, m.title
+             LIMIT ?
+            """,
+            (min_ratings, limit),
+        )
 
     # FR-08 (Issue #13): Retrieve popular movies for first-time onboarding.
     # Matches ANY of the user's selected favorite genres (OR logic).
@@ -154,15 +116,12 @@ class MovieRepository:
 
         return [row_to_movie(row) for row in rows]
 
-    # Function added for issue #6
-    
     def search_movies(self, title=None, genre=None, limit=50, offset=0):
         # Main query for the Catalog screen (FR-03, issue #6).
         # - No filters: browse the whole catalog one page at a time.
         # - title and/or genre: only movies that match every filter given.
-        # Same order as the other queries: most rated first, then by title.
         # The GUI asks for the next page with offset (page 2 = offset 50).
-        
+
         if limit < 1 or offset < 0:
             raise ValueError("limit must be at least 1 and offset can't be negative.")
 
@@ -193,9 +152,7 @@ class MovieRepository:
         query += " ORDER BY m.rating_count DESC, m.title LIMIT ? OFFSET ?"
         params.extend([limit, offset])
 
-        with self.database.transaction() as connection:
-            rows = connection.execute(query, params).fetchall()
-        return [row_to_movie(row) for row in rows]
+        return fetch_movies(self.database, query, params)
 
     def get_all_genres(self):
         with self.database.transaction() as connection:
@@ -245,7 +202,6 @@ class MovieRepository:
             # Replace the movie's genres with the new list.
             connection.execute("DELETE FROM movie_genres WHERE movie_id = ?", (movie.movie_id,))
             for name in movie.genres:
-                # Add the genre if it's new, then link it to the movie.
                 connection.execute("INSERT OR IGNORE INTO genres (name) VALUES (?)", (name,))
                 connection.execute(
                     """
