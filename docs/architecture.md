@@ -301,3 +301,37 @@ The automated suite is executed with:
 `python -m pytest -q`
 
 The CI pipeline helps detect regressions before new features are merged into the main branch.
+
+
+### Service Exception Boundary
+
+The application follows a layered architecture:
+
+UI → Services → Repositories
+
+The UI must not import directly from the database layer.
+
+CatalogService, RatingService, and WatchlistService translate
+repository-level DatabaseError exceptions into service-layer
+exceptions before they reach the UI.
+
+The service exception hierarchy includes:
+
+- ServiceError: Base exception for service-layer failures.
+- MovieNotFoundError: Indicates that a requested movie does not exist.
+- InvalidRatingError: Indicates that a rating violates supported
+  application rules.
+
+Translated exceptions preserve their original messages and causes
+through exception chaining. Unrelated programming errors are not
+intercepted by the service exception handlers.
+
+MovieDetailWindow handles service-layer exceptions without importing
+persistence-layer exceptions directly.
+
+An AST-based architecture test prevents direct database imports
+within the UI package, including absolute and relative imports.
+
+Service and GUI tests verify exception translation, exception
+chaining, repository interactions, error dialogs, and failure
+handling during rating and watchlist operations.

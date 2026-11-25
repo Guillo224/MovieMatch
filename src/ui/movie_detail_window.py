@@ -23,12 +23,12 @@ from PyQt6.QtWidgets import (
     QScrollArea,
 )
 
-from src.database.errors import DatabaseError, RecordNotFoundError
 from src.models.movie import Movie
 from src.ui.movie_card import MovieCard
 from src.ui.keyboard_button import KeyboardButton
 from src.ui.movie_list_navigator import MovieListNavigator
 from src.services.catalog_service import CatalogService
+from src.services.errors import MovieNotFoundError, ServiceError
 from src.services.rating_service import RatingService
 from src.services.watchlist_service import WatchlistService
 from src.services.recommendation_service import RecommendationService
@@ -273,12 +273,10 @@ class MovieDetailWindow(QWidget):
         # and asks the service for the full, up-to-date Movie.
         try:
             movie = self._service.get_movie_details(movie_id)
-        # RecordNotFoundError is also a DatabaseError, so it has to come
-        # first or the general except below would catch it.
-        except RecordNotFoundError as error:
+        except MovieNotFoundError as error:
             QMessageBox.warning(self, "Movie not found", str(error))
             return
-        except DatabaseError as error:
+        except ServiceError as error:
             QMessageBox.critical(self, "Could not load the movie", str(error))
             return
 
@@ -401,7 +399,7 @@ class MovieDetailWindow(QWidget):
                 self._show_current_rating()
             if can_use_watchlist:
                 self._show_watchlist_state()
-        except DatabaseError as error:
+        except ServiceError as error:
             QMessageBox.critical(self, "Could not load your data", str(error))
 
 
@@ -444,11 +442,14 @@ class MovieDetailWindow(QWidget):
         try:
             # Rating the same movie again replaces the old rating.
             self._ratings.rate_movie(self._user_id, self._movie_id, value)
-        except (ValueError, DatabaseError) as error:
+        except (ValueError, ServiceError) as error:
             QMessageBox.critical(self, "Could not save your rating", str(error))
             return
 
-        self._show_current_rating()
+        try:
+            self._show_current_rating()
+        except ServiceError as error:
+            QMessageBox.critical(self, "Could not load your data", str(error))
 
     def _show_watchlist_state(self):
         if self._watchlist.is_in_watchlist(self._user_id, self._movie_id):
@@ -470,7 +471,7 @@ class MovieDetailWindow(QWidget):
             # Ask the service again instead of guessing, so the button
             # always matches what is really saved.
             self._show_watchlist_state()
-        except DatabaseError as error:
+        except ServiceError as error:
             QMessageBox.critical(self, "Could not update your watchlist", str(error))
 
     def closeEvent(self, event):
