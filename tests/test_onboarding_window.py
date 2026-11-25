@@ -1,5 +1,6 @@
 
 from PyQt6.QtWidgets import QMessageBox
+from PyQt6.QtCore import Qt
 
 from src.ui.onboarding_window import OnboardingWindow
 
@@ -100,3 +101,27 @@ def test_restore_selected_genres(qtbot):
         "Action",
         "Drama",
     ]
+
+
+def test_keyboard_activate_browse(qtbot):
+    window = OnboardingWindow(["Action"])
+    qtbot.addWidget(window)
+    window.show()
+    window.browse_button.setFocus()
+    with qtbot.waitSignal(window.browse_requested):
+        qtbot.keyClick(window.browse_button, Qt.Key.Key_Return)
+
+
+def test_genre_tab_traversal_and_escape(qtbot):
+    window = OnboardingWindow(["Action", "Comedy"])
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitUntil(window.genre_checkboxes["Action"].hasFocus)
+    qtbot.keyClick(window.genre_checkboxes["Action"], Qt.Key.Key_Tab)
+    assert window.genre_checkboxes["Comedy"].hasFocus()
+    qtbot.keyClick(window.genre_checkboxes["Comedy"], Qt.Key.Key_Backtab)
+    assert window.genre_checkboxes["Action"].hasFocus()
+    browse = []
+    window.browse_requested.connect(lambda: browse.append(True))
+    qtbot.keyClick(window, Qt.Key.Key_Escape)
+    assert browse == [True]

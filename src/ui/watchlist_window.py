@@ -5,14 +5,16 @@ from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import (
     QWidget,
     QLabel,
-    QPushButton,
     QVBoxLayout,
     QScrollArea,
 )
+from PyQt6.QtCore import Qt
 
 from src.services.watchlist_service import WatchlistService
 from src.ui.movie_card_utils import create_movie_card
 from src.ui.layout_utils import clear_layout
+from src.ui.keyboard_button import KeyboardButton
+from src.ui.movie_list_navigator import MovieListNavigator
 
 
 class WatchlistWindow(QWidget):
@@ -47,11 +49,12 @@ class WatchlistWindow(QWidget):
         self.status_label.setWordWrap(True)
 
         # Navigation
-        self.back_button = QPushButton("Back to My Account")
+        self.back_button = KeyboardButton("Back to My Account")
 
         # Scrollable movie collection
         self.scroll_area = QScrollArea()
         self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         self.movie_container = QWidget()
         self.movie_layout = QVBoxLayout(
@@ -61,6 +64,7 @@ class WatchlistWindow(QWidget):
         self.scroll_area.setWidget(
             self.movie_container
         )
+        self.movie_navigator = MovieListNavigator(self.scroll_area)
 
         # Main layout
         layout = QVBoxLayout(self)
@@ -69,6 +73,7 @@ class WatchlistWindow(QWidget):
         layout.addWidget(self.status_label)
         layout.addWidget(self.scroll_area)
         layout.addWidget(self.back_button)
+        self.setTabOrder(self.scroll_area, self.back_button)
 
         # Signals
         self.back_button.clicked.connect(
@@ -77,6 +82,7 @@ class WatchlistWindow(QWidget):
 
     def clear_movies(self):
         """Remove previously displayed movie cards."""
+        self.movie_navigator.clear()
         clear_layout(self.movie_layout)
 
     def refresh_watchlist(self):
@@ -118,6 +124,15 @@ class WatchlistWindow(QWidget):
             )
 
             self.movie_layout.addWidget(card)
+            self.movie_navigator.add_card(card)
+
+        if self.movie_navigator.cards:
+            self.setTabOrder(self.back_button, self.movie_navigator.cards[0])
+            for current, following in zip(
+                self.movie_navigator.cards, self.movie_navigator.cards[1:]
+            ):
+                self.setTabOrder(current, following)
+            self.setTabOrder(self.movie_navigator.cards[-1], self.back_button)
 
         self.movie_layout.addStretch()
 
@@ -125,3 +140,18 @@ class WatchlistWindow(QWidget):
         """Notify the application when Full Watchlist closes."""
         self.window_closed.emit()
         super().closeEvent(event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.movie_navigator.cards:
+            self.movie_navigator.focus_card(0)
+        else:
+            self.back_button.setFocus()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self.back_to_account.emit()
+            self.close()
+            event.accept()
+            return
+        super().keyPressEvent(event)

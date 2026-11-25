@@ -180,6 +180,26 @@ def test_watchlist_user_isolation(qtbot, tmp_path):
     assert second_ids == [20, 21]
 
 
+def test_watchlist_keyboard_navigation_and_escape(watchlist, qtbot):
+    window, service = watchlist
+    service.get_watchlist.return_value = [make_movie(i) for i in range(3)]
+    window.refresh_watchlist()
+    qtbot.waitUntil(lambda: len(window.movie_navigator.cards) == 3)
+    window.show()
+    window.movie_navigator.focus_card(0)
+    qtbot.waitUntil(lambda: window.movie_navigator.cards[0].hasFocus())
+    qtbot.keyClick(window.movie_navigator.cards[0], Qt.Key.Key_Down)
+    assert window.movie_navigator.cards[1].hasFocus()
+    selected = []
+    window.movie_selected.connect(selected.append)
+    qtbot.keyClick(window.movie_navigator.cards[1], Qt.Key.Key_Space)
+    assert selected == [1]
+    back = []
+    window.back_to_account.connect(lambda: back.append(True))
+    qtbot.keyClick(window, Qt.Key.Key_Escape)
+    assert back == [True]
+
+
 def test_watchlist_close_emits_signal(watchlist, qtbot):
     window, _ = watchlist
 

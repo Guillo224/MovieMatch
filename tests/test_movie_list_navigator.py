@@ -229,3 +229,32 @@ def test_cleared_cards_no_longer_use_navigator(
     )
 
     focus_card.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "key,expected_index",
+    [(Qt.Key.Key_Right, 1), (Qt.Key.Key_Left, 0)],
+)
+def test_horizontal_navigation(movie_list, qtbot, key, expected_index):
+    from src.ui.movie_list_navigator import MovieListNavigator
+    navigator, cards, scroll_area = movie_list
+    navigator.clear()
+    horizontal = MovieListNavigator(scroll_area, orientation="horizontal")
+    for card in cards:
+        horizontal.add_card(card)
+    start_index = 1 if key == Qt.Key.Key_Left else 0
+    horizontal.focus_card(start_index)
+    qtbot.keyClick(cards[start_index], key)
+    assert cards[expected_index].hasFocus()
+
+
+def test_horizontal_navigation_does_not_intercept_vertical_arrows(movie_list, qtbot):
+    from src.ui.movie_list_navigator import MovieListNavigator
+    navigator, cards, scroll_area = movie_list
+    navigator.clear()
+    horizontal = MovieListNavigator(scroll_area, orientation="horizontal")
+    for card in cards:
+        horizontal.add_card(card)
+    horizontal.focus_card(0)
+    qtbot.keyClick(cards[0], Qt.Key.Key_Down)
+    assert cards[0].hasFocus()

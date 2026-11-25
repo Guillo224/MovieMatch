@@ -57,3 +57,12 @@ refactoring as it happens:
 | Reuse Extracted Function (Keyboard Navigation) | `src/ui/catalog_window.py`, `search_movies()`; `src/ui/movie_card_utils.py` | Replaced repeated movie card construction and signal connections with `create_movie_card()` while preserving navigator registration | Duplicated Code | 521 passed |
 | Extract Function (Keyboard Navigation) | `tests/conftest.py`, `tests/test_movie_card.py`, `tests/test_movie_list_navigator.py` | Consolidated duplicated movie object construction into a shared `make_movie` factory fixture to ensure consistent test attributes | Duplicated Code | 521 passed |
 | Remove Dead Code (Keyboard Navigation) | `tests/test_catalog_window.py` | Removed unused `Path` and `QPoint` imports and redundant local imports of `Qt`, `Movie`, and `MovieCard` | Dead Code / Redundant Code | 521 passed |
+
+## Phase 2 Functional Keyboard Implementation
+
+The following rows describe feature work, not behavior-preserving refactorings.
+
+| Step | Location | Functional change | Verification |
+|---|---|---|---|
+| 2.4-2.6 | `src/ui/recommendations_window.py`, `src/ui/account_window.py`, `src/ui/watchlist_window.py`, `src/ui/movie_detail_window.py`, `src/ui/movie_list_navigator.py` | Added card navigation to refreshed recommendations, account preview, full watchlist, and similar-movie carousel; carousel uses horizontal arrows while list views remain vertical | 537 passed, 3 skipped, 1 xfailed |
+| 2.4, 2.6-2.8 | `src/ui/movie_detail_window.py`, `src/ui/account_window.py`, `src/ui/watchlist_window.py`, `src/ui/recommendations_window.py`, `src/ui/onboarding_window.py`, `src/ui/movie_rating_onboarding_window.py` | Added keyboard actions, Escape/back handling, initial focus, screen focus order, accessible labels/descriptions, and disabled-state checks while retaining existing signals | 537 passed, 3 skipped, 1 xfailed |

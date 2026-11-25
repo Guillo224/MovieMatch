@@ -1,7 +1,7 @@
 
 """Favorite-genre selection screen for MovieMatch (FR-08)."""
 
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import pyqtSignal, Qt
 from PyQt6.QtWidgets import (
     QWidget,
     QLabel,
@@ -9,9 +9,9 @@ from PyQt6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QCheckBox,
-    QPushButton,
     QMessageBox,
 )
+from src.ui.keyboard_button import KeyboardButton
 
 
 class OnboardingWindow(QWidget):
@@ -52,6 +52,7 @@ class OnboardingWindow(QWidget):
 
         for index, genre in enumerate(self.available_genres):
             checkbox = QCheckBox(genre)
+            checkbox.setAccessibleName(f"Favorite genre: {genre}")
             self.genre_checkboxes[genre] = checkbox
 
             genre_layout.addWidget(
@@ -65,14 +66,20 @@ class OnboardingWindow(QWidget):
 
         button_layout = QHBoxLayout()
 
-        self.browse_button = QPushButton("Browse Catalog")
-        self.continue_button = QPushButton("Continue")
+        self.browse_button = KeyboardButton("Browse Catalog")
+        self.continue_button = KeyboardButton("Continue")
 
         button_layout.addWidget(self.browse_button)
         button_layout.addStretch()
         button_layout.addWidget(self.continue_button)
 
         layout.addLayout(button_layout)
+        checkboxes = list(self.genre_checkboxes.values())
+        for current, following in zip(checkboxes, checkboxes[1:]):
+            self.setTabOrder(current, following)
+        if checkboxes:
+            self.setTabOrder(checkboxes[-1], self.browse_button)
+        self.setTabOrder(self.browse_button, self.continue_button)
 
         self.continue_button.clicked.connect(
             self._continue_onboarding
@@ -112,3 +119,15 @@ class OnboardingWindow(QWidget):
 
         for genre, checkbox in self.genre_checkboxes.items():
             checkbox.setChecked(genre in selected)
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self.browse_requested.emit()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        target = next(iter(self.genre_checkboxes.values()), self.browse_button)
+        target.setFocus()
