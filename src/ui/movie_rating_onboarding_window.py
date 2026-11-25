@@ -1,15 +1,15 @@
 """Movie rating screen for MovieMatch onboarding (FR-08)."""
 from pathlib import Path
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import pyqtSignal, Qt
 from PyQt6.QtWidgets import (
     QWidget,
     QLabel,
     QVBoxLayout,
     QHBoxLayout,
     QComboBox,
-    QPushButton,
     QScrollArea,
 )
+from src.ui.keyboard_button import KeyboardButton
 
 from src.models.movie import Movie
 from src.services.rating_service import SUPPORTED_RATINGS
@@ -64,6 +64,7 @@ class MovieRatingOnboardingWindow(QWidget):
         # can be updated when the user's favorite genres change.
         self.movie_scroll_area = QScrollArea()
         self.movie_scroll_area.setWidgetResizable(True)
+        self.movie_scroll_area.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         layout.addWidget(self.movie_scroll_area)
 
@@ -72,12 +73,12 @@ class MovieRatingOnboardingWindow(QWidget):
 
         # FR-08 (Issue #13): Users cannot finish onboarding
         # until their genre and rating requirements are satisfied.
-        self.continue_button = QPushButton("Finish")
+        self.continue_button = KeyboardButton("Finish")
         self.continue_button.setEnabled(False)
 
         # FR-08 (Issue #13): Users may leave onboarding
         # without satisfying the completion requirements.
-        self.browse_button = QPushButton("Browse Catalog / Finish Later")
+        self.browse_button = KeyboardButton("Browse Catalog / Finish Later")
         layout.addWidget(self.browse_button)
 
         self.browse_button.clicked.connect(
@@ -85,6 +86,8 @@ class MovieRatingOnboardingWindow(QWidget):
         )
 
         layout.addWidget(self.continue_button)
+        self.setTabOrder(self.movie_scroll_area, self.browse_button)
+        self.setTabOrder(self.browse_button, self.continue_button)
 
         self.continue_button.clicked.connect(
             self._submit_ratings
@@ -112,6 +115,10 @@ class MovieRatingOnboardingWindow(QWidget):
 
             # Rating selector for this movie.
             rating_combo = QComboBox()
+            rating_combo.setAccessibleName(f"Your rating for {movie.title}")
+            rating_combo.setAccessibleDescription(
+                "Choose a rating from 0.5 to 5.0 stars in half-star increments."
+            )
             rating_combo.setPlaceholderText("Choose rating")
             rating_combo.setCurrentIndex(-1)
 
@@ -134,7 +141,8 @@ class MovieRatingOnboardingWindow(QWidget):
             rating_layout.addWidget(QLabel("Your rating:"))
             rating_layout.addWidget(rating_combo)
 
-            remove_button = QPushButton("Remove Rating")
+            remove_button = KeyboardButton("Remove Rating")
+            remove_button.setAccessibleName(f"Remove rating for {movie.title}")
 
             remove_button.clicked.connect(
                 lambda checked=False, movie_id=movie.movie_id:
@@ -210,3 +218,18 @@ class MovieRatingOnboardingWindow(QWidget):
                     )
             finally:
                 combo.blockSignals(False)
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self.browse_requested.emit()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        cards = self.movie_scroll_area.findChildren(MovieCard)
+        if cards:
+            cards[0].setFocus()
+        else:
+            self.browse_button.setFocus()

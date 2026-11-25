@@ -157,3 +157,34 @@ def test_account_close_emits_signal(account, qtbot):
         timeout=1000,
     ):
         window.close()
+
+
+def test_account_buttons_activate_from_keyboard(account, qtbot):
+    window, _ = account
+    emitted = []
+    window.logout_requested.connect(lambda: emitted.append("logout"))
+    window.logout_button.setFocus()
+    qtbot.keyClick(window.logout_button, Qt.Key.Key_Return)
+    assert emitted == ["logout"]
+    assert window.password_input.input.accessibleName() == "Password to confirm account deletion"
+    assert window.delete_button.accessibleDescription()
+
+
+def test_account_tab_order_and_escape(account, qtbot):
+    window, _ = account
+    window.activateWindow()
+    window.catalog_button.setFocus()
+    qtbot.wait(50)
+    qtbot.keyClick(window.catalog_button, Qt.Key.Key_Tab)
+    assert window.focusWidget() in (window.watchlist_scroll, window.watchlist_button)
+    if window.watchlist_scroll.hasFocus():
+        qtbot.keyClick(window.watchlist_scroll, Qt.Key.Key_Tab)
+    assert window.watchlist_button.hasFocus()
+    qtbot.keyClick(window.watchlist_button, Qt.Key.Key_Tab)
+    assert window.password_input.input.hasFocus()
+    qtbot.keyClick(window.password_input.input, Qt.Key.Key_Backtab)
+    assert window.watchlist_button.hasFocus()
+    back = []
+    window.back_to_catalog.connect(lambda: back.append(True))
+    qtbot.keyClick(window, Qt.Key.Key_Escape)
+    assert back == [True]

@@ -20,13 +20,14 @@ from PyQt6.QtWidgets import (
     QLayout,
     QMessageBox,
     QComboBox,
-    QPushButton,
     QScrollArea,
 )
 
 from src.database.errors import DatabaseError, RecordNotFoundError
 from src.models.movie import Movie
 from src.ui.movie_card import MovieCard
+from src.ui.keyboard_button import KeyboardButton
+from src.ui.movie_list_navigator import MovieListNavigator
 from src.services.catalog_service import CatalogService
 from src.services.rating_service import RatingService
 from src.services.watchlist_service import WatchlistService
@@ -99,6 +100,12 @@ class MovieDetailWindow(QWidget):
 
         self._build_widgets()
         self._build_layout()
+        self.similar_navigator = MovieListNavigator(
+            self.similar_scroll_area, orientation="horizontal"
+        )
+        self.setTabOrder(self.rating_combo, self.rate_button)
+        self.setTabOrder(self.rate_button, self.watchlist_button)
+        self.setTabOrder(self.watchlist_button, self.rating_combo)
         self._refresh_user_controls()
 
     @staticmethod
@@ -131,16 +138,26 @@ class MovieDetailWindow(QWidget):
 
         self.rating_combo = QComboBox()
         self.rating_combo.setPlaceholderText("Choose")
+        self.rating_combo.setAccessibleName("Your rating")
+        self.rating_combo.setAccessibleDescription(
+            "Choose a rating from 0.5 to 5.0 stars in half-star increments."
+        )
 
         for value in self._generate_rating_choices():
             self.rating_combo.addItem(f"{value:.1f} ★", value)
 
-        self.rate_button = QPushButton("Rate")
+        self.rate_button = KeyboardButton("Rate")
+        self.rate_button.setAccessibleName("Rate movie")
+        self.rate_button.setAccessibleDescription("Save your selected movie rating.")
         self.rate_button.clicked.connect(self._submit_rating)
 
         self.user_rating_label = QLabel()
 
-        self.watchlist_button = QPushButton("Add to Watchlist")
+        self.watchlist_button = KeyboardButton("Add to Watchlist")
+        self.watchlist_button.setAccessibleName("Add to Watchlist")
+        self.watchlist_button.setAccessibleDescription(
+            "Add this movie to your watchlist."
+        )
         self.watchlist_button.clicked.connect(self._toggle_watchlist)
 
         self._build_similar_widgets()
@@ -158,6 +175,7 @@ class MovieDetailWindow(QWidget):
 
         self.similar_scroll_area = HorizontalScrollArea()
         self.similar_scroll_area.setWidgetResizable(True)
+        self.similar_scroll_area.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.similar_scroll_area.setWidget(self.similar_container)
         self.similar_scroll_area.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAsNeeded
@@ -285,6 +303,7 @@ class MovieDetailWindow(QWidget):
         self._load_poster(movie)
 
     def _clear_similar_movies(self):
+        self.similar_navigator.clear()
         while self.similar_layout.count():
             item = self.similar_layout.takeAt(0)
             if item.widget():
@@ -330,6 +349,18 @@ class MovieDetailWindow(QWidget):
             card.setFixedWidth(280)
             card.movie_selected.connect(self.show_movie)
             self.similar_layout.addWidget(card)
+            self.similar_navigator.add_card(card)
+
+        if self.similar_navigator.cards:
+            self.setTabOrder(self.watchlist_button, self.similar_navigator.cards[0])
+            for current, following in zip(
+                self.similar_navigator.cards,
+                self.similar_navigator.cards[1:],
+            ):
+                self.setTabOrder(current, following)
+            self.setTabOrder(
+                self.similar_navigator.cards[-1], self.rating_combo
+            )
 
         self.similar_layout.addStretch()
 
@@ -387,6 +418,10 @@ class MovieDetailWindow(QWidget):
 
         if not can_use_watchlist:
             self.watchlist_button.setText("Add to Watchlist")
+            self.watchlist_button.setAccessibleName("Add to Watchlist")
+            self.watchlist_button.setAccessibleDescription(
+                "Add this movie to your watchlist."
+            )
 
 
     def _show_current_rating(self):
@@ -418,8 +453,16 @@ class MovieDetailWindow(QWidget):
     def _show_watchlist_state(self):
         if self._watchlist.is_in_watchlist(self._user_id, self._movie_id):
             self.watchlist_button.setText("Remove from Watchlist")
+            self.watchlist_button.setAccessibleName("Remove from Watchlist")
+            self.watchlist_button.setAccessibleDescription(
+                "Remove this movie from your watchlist."
+            )
         else:
             self.watchlist_button.setText("Add to Watchlist")
+            self.watchlist_button.setAccessibleName("Add to Watchlist")
+            self.watchlist_button.setAccessibleDescription(
+                "Add this movie to your watchlist."
+            )
 
     def _toggle_watchlist(self):
         try:
@@ -433,6 +476,17 @@ class MovieDetailWindow(QWidget):
     def closeEvent(self, event):
         self._similar_request_id += 1
         super().closeEvent(event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.rating_combo.setFocus()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self.close()
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     def wait_for_workers(self):
         """Wait for active similar-movie requests to finish."""

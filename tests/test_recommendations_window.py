@@ -117,3 +117,41 @@ def test_new_request_invalidates_older_result(qtbot):
     qtbot.waitUntil(lambda: not window._workers, timeout=3000)
     assert window.mode_label.text() == "Personalized Recommendations"
     assert "2" in " ".join(x.text() for x in window.findChildren(QLabel))
+
+
+def test_keyboard_navigation_selects_recommendation_and_refreshes(qtbot):
+    class Service:
+        def get_recommendations(self, user_id, n):
+            return RecommendationResult(True, [
+                Recommendation(movie(10 + i, f"Movie {i}")) for i in range(3)
+            ])
+
+    window = RecommendationsWindow(Service())
+    qtbot.addWidget(window)
+    window.show()
+    selected = []
+    window.movie_selected.connect(selected.append)
+    window.set_user(1)
+    window.refresh()
+    qtbot.waitUntil(lambda: len(window.movie_navigator.cards) == 3)
+    window.movie_navigator.focus_card(0)
+    qtbot.keyClick(window.movie_navigator.cards[0], Qt.Key.Key_Down)
+    assert window.movie_navigator.cards[1].hasFocus()
+    assert len(window.movie_navigator.cards) == 3
+    qtbot.keyClick(window.movie_navigator.cards[1], Qt.Key.Key_Home)
+    assert window.movie_navigator.cards[0].hasFocus()
+    qtbot.keyClick(window.movie_navigator.cards[0], Qt.Key.Key_End)
+    assert window.movie_navigator.cards[-1].hasFocus()
+    qtbot.keyClick(window.movie_navigator.cards[-1], Qt.Key.Key_Return)
+    assert selected == [12]
+    window.refresh()
+    qtbot.waitUntil(lambda: len(window.movie_navigator.cards) == 3)
+    window.movie_navigator.focus_card(0)
+    qtbot.keyClick(window.movie_navigator.cards[0], Qt.Key.Key_Down)
+    assert window.movie_navigator.cards[1].hasFocus()
+    window.set_user(None)
+    assert window.movie_navigator.cards == []
+    back = []
+    window.back_to_catalog.connect(lambda: back.append(True))
+    qtbot.keyClick(window, Qt.Key.Key_Escape)
+    assert back == [True]

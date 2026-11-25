@@ -6,9 +6,13 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
 )
 
+from PyQt6.QtCore import pyqtSignal
+from src.ui.keyboard_button import KeyboardButton
+
 class PasswordField(QWidget):
     """Reusable password input with a visibility toggle."""
 
+    returnPressed = pyqtSignal()
     def __init__(self, placeholder="Enter password", parent=None):
         super().__init__(parent)
 
@@ -16,9 +20,14 @@ class PasswordField(QWidget):
         self.input = QLineEdit()
         self.input.setPlaceholderText(placeholder)
         self.input.setEchoMode(QLineEdit.EchoMode.Password)
+        self.input.setAccessibleName(placeholder)
+
+        self.input.returnPressed.connect(
+            self.returnPressed.emit
+        )
 
         # Password visibility button
-        self.toggle_button = QPushButton("Show")
+        self.toggle_button = KeyboardButton("Show")
         self.toggle_button.setCheckable(True)
         self.toggle_button.setFixedWidth(65)
         self.toggle_button.setAccessibleName(
@@ -38,6 +47,11 @@ class PasswordField(QWidget):
         layout.addWidget(self.toggle_button)
 
         self.setFocusProxy(self.input)
+
+        self.setTabOrder(
+            self.input,
+            self.toggle_button,
+        )
 
     def toggle_password_visibility(self, visible: bool):
         """Update password visibility and toggle button state."""

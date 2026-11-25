@@ -1,7 +1,5 @@
 import pytest
 
-from pathlib import Path
-
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QImage
 from PyQt6.QtWidgets import QApplication, QLabel
@@ -210,11 +208,7 @@ def test_movie_card_loads_poster_from_dataset_root(app, tmp_path):
 
 
 def test_movie_card_click_emits_selected_movie_id(qtbot):
-    from PyQt6.QtCore import Qt, QPoint
     from PyQt6.QtTest import QTest
-
-    from src.models.movie import Movie
-    from src.ui.movie_card import MovieCard
 
     movie = Movie(
         movie_id=42,
@@ -244,3 +238,357 @@ def test_movie_card_click_emits_selected_movie_id(qtbot):
     )
 
     assert selected_ids == [42]
+
+@pytest.fixture
+def keyboard_catalog(qtbot, tmp_path):
+    repository = FakeMovieRepository()
+
+    window = CatalogWindow(
+        CatalogService(repository),
+        dataset_root=tmp_path,
+    )
+
+    qtbot.addWidget(window)
+
+    window.show()
+    window.activateWindow()
+
+    window.search_input.setFocus()
+
+    qtbot.waitUntil(
+        lambda: window.search_input.hasFocus(),
+        timeout=2000,
+    )
+
+    return window
+
+
+def test_catalog_search_accessible_name(keyboard_catalog):
+    assert (
+        keyboard_catalog.search_input.accessibleName()
+        == "Search movies by title"
+    )
+
+
+def test_catalog_genre_accessible_name(keyboard_catalog):
+    assert (
+        keyboard_catalog.genre_filter.accessibleName()
+        == "Filter movies by genre"
+    )
+
+
+def test_ctrl_f_focuses_search(keyboard_catalog, qtbot):
+    window = keyboard_catalog
+
+    window.account_button.setFocus()
+    assert window.account_button.hasFocus()
+
+    qtbot.keyClick(
+        window.account_button,
+        Qt.Key.Key_F,
+        modifier=Qt.KeyboardModifier.ControlModifier,
+    )
+
+    qtbot.waitUntil(
+        lambda: window.search_input.hasFocus(),
+        timeout=1000,
+    )
+
+
+def test_ctrl_f_selects_search_text(keyboard_catalog, qtbot):
+    window = keyboard_catalog
+
+    window.search_input.setText("Matrix")
+    window.account_button.setFocus()
+
+    qtbot.keyClick(
+        window.account_button,
+        Qt.Key.Key_F,
+        modifier=Qt.KeyboardModifier.ControlModifier,
+    )
+
+    qtbot.waitUntil(
+        lambda: window.search_input.hasFocus(),
+        timeout=1000,
+    )
+
+    assert window.search_input.selectedText() == "Matrix"
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        Qt.Key.Key_Return,
+        Qt.Key.Key_Enter,
+    ],
+)
+def test_keyboard_search_submission(
+    keyboard_catalog,
+    qtbot,
+    key,
+):
+    window = keyboard_catalog
+
+    window.search_input.setText("Matrix")
+
+    qtbot.keyClick(window.search_input, key)
+
+    assert window.status_label.text() == "Showing 1 movie(s)."
+    assert len(window.movie_navigator.cards) == 1
+
+    assert (
+        window.movie_navigator.cards[0].accessibleName()
+        == "The Matrix"
+    )
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        Qt.Key.Key_Return,
+        Qt.Key.Key_Enter,
+        Qt.Key.Key_Space,
+    ],
+)
+def test_keyboard_search_button(
+    keyboard_catalog,
+    qtbot,
+    key,
+):
+    window = keyboard_catalog
+
+    window.search_input.setText("Toy Story")
+
+    qtbot.keyClick(window.search_button, key)
+
+    assert window.status_label.text() == "Showing 1 movie(s)."
+
+    assert (
+        window.movie_navigator.cards[0].accessibleName()
+        == "Toy Story"
+    )
+
+
+@pytest.mark.parametrize(
+    "button_name,signal_name",
+    [
+        ("account_button", "open_account"),
+        ("recommendations_button", "open_recommendations"),
+    ],
+)
+@pytest.mark.parametrize(
+    "key",
+    [
+        Qt.Key.Key_Return,
+        Qt.Key.Key_Enter,
+        Qt.Key.Key_Space,
+    ],
+)
+def test_keyboard_catalog_navigation(
+    keyboard_catalog,
+    qtbot,
+    button_name,
+    signal_name,
+    key,
+):
+    window = keyboard_catalog
+
+    button = getattr(window, button_name)
+    signal = getattr(window, signal_name)
+
+    with qtbot.waitSignal(signal, timeout=1000):
+        qtbot.keyClick(button, key)
+
+
+def test_initial_cards_registered(keyboard_catalog):
+    window = keyboard_catalog
+
+    cards = window.movie_navigator.cards
+
+    assert len(cards) == 2
+
+    assert cards[0] is window.results_layout.itemAt(0).widget()
+    assert cards[1] is window.results_layout.itemAt(1).widget()
+
+    assert cards[0].accessibleName() == "The Matrix"
+    assert cards[1].accessibleName() == "Toy Story"
+
+
+def test_navigator_updated_after_search(keyboard_catalog):
+    window = keyboard_catalog
+
+    old_cards = list(window.movie_navigator.cards)
+
+    window.search_input.setText("Matrix")
+    window.new_search()
+
+    new_cards = window.movie_navigator.cards
+
+    assert len(new_cards) == 1
+    assert new_cards[0].accessibleName() == "The Matrix"
+
+    assert all(
+        card not in old_cards
+        for card in new_cards
+    )
+
+
+def test_navigator_updated_after_genre_filter(keyboard_catalog):
+    window = keyboard_catalog
+
+    index = window.genre_filter.findText("Animation")
+    window.genre_filter.setCurrentIndex(index)
+
+    assert len(window.movie_navigator.cards) == 1
+
+    assert (
+        window.movie_navigator.cards[0].accessibleName()
+        == "Toy Story"
+    )
+
+
+def test_navigator_cleared_when_no_results(keyboard_catalog):
+    window = keyboard_catalog
+
+    window.search_input.setText("Nonexistent Movie")
+    window.new_search()
+
+    assert window.movie_navigator.cards == []
+    assert window.status_label.text() == "No movies found."
+
+    window.movie_navigator.focus_card(0)
+
+
+def test_navigator_restored_after_clearing_search(
+    keyboard_catalog,
+):
+    window = keyboard_catalog
+
+    window.search_input.setText("Matrix")
+    window.new_search()
+
+    assert len(window.movie_navigator.cards) == 1
+
+    window.search_input.clear()
+
+    assert len(window.movie_navigator.cards) == 2
+
+    assert [
+        card.accessibleName()
+        for card in window.movie_navigator.cards
+    ] == ["The Matrix", "Toy Story"]
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        Qt.Key.Key_Return,
+        Qt.Key.Key_Enter,
+        Qt.Key.Key_Space,
+    ],
+)
+def test_keyboard_pagination(
+    keyboard_catalog,
+    qtbot,
+    key,
+):
+    window = keyboard_catalog
+
+    window.page_size = 1
+    window.new_search()
+
+    assert window.current_page == 0
+    assert len(window.movie_navigator.cards) == 1
+
+    assert (
+        window.movie_navigator.cards[0].accessibleName()
+        == "The Matrix"
+    )
+
+    qtbot.keyClick(window.next_button, key)
+
+    assert window.current_page == 1
+    assert window.page_label.text() == "Page 2"
+    assert len(window.movie_navigator.cards) == 1
+
+    assert (
+        window.movie_navigator.cards[0].accessibleName()
+        == "Toy Story"
+    )
+
+    qtbot.keyClick(window.previous_button, key)
+
+    assert window.current_page == 0
+    assert window.page_label.text() == "Page 1"
+
+    assert (
+        window.movie_navigator.cards[0].accessibleName()
+        == "The Matrix"
+    )
+
+
+def test_catalog_directional_navigation(
+    keyboard_catalog,
+    qtbot,
+):
+    window = keyboard_catalog
+
+    first_card, second_card = window.movie_navigator.cards
+
+    first_card.setFocus()
+
+    qtbot.waitUntil(
+        lambda: first_card.hasFocus(),
+        timeout=2000,
+    )
+
+    qtbot.keyClick(first_card, Qt.Key.Key_Down)
+    assert second_card.hasFocus()
+
+    qtbot.keyClick(second_card, Qt.Key.Key_Up)
+    assert first_card.hasFocus()
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        Qt.Key.Key_Return,
+        Qt.Key.Key_Enter,
+        Qt.Key.Key_Space,
+    ],
+)
+def test_catalog_keyboard_movie_selection(
+    keyboard_catalog,
+    qtbot,
+    key,
+):
+    window = keyboard_catalog
+
+    card = window.movie_navigator.cards[1]
+    card.setFocus()
+
+    with qtbot.waitSignal(
+        window.movie_selected,
+        timeout=1000,
+    ) as blocker:
+        qtbot.keyClick(card, key)
+
+    assert blocker.args == [2]
+
+
+def test_navigator_updated_after_catalog_reset(
+    keyboard_catalog,
+):
+    window = keyboard_catalog
+
+    window.search_input.setText("Matrix")
+    window.new_search()
+
+    assert len(window.movie_navigator.cards) == 1
+
+    window.reset_catalog()
+
+    assert window.search_input.text() == ""
+    assert window.genre_filter.currentIndex() == 0
+    assert window.current_page == 0
+    assert len(window.movie_navigator.cards) == 2

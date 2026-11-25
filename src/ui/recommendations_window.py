@@ -2,13 +2,15 @@
 
 from pathlib import Path
 
-from PyQt6.QtCore import QThread, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QThread, pyqtSignal, pyqtSlot, Qt
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QScrollArea,
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QScrollArea,
 )
 
 from src.services.recommendation_service import RecommendationService
 from src.ui.movie_card import MovieCard
+from src.ui.keyboard_button import KeyboardButton
+from src.ui.movie_list_navigator import MovieListNavigator
 
 class _RecommendationWorker(QThread):
     completed = pyqtSignal(int, object)
@@ -45,7 +47,7 @@ class RecommendationsWindow(QWidget):
         self.resize(1200, 800)
         layout = QVBoxLayout(self)
         navigation = QHBoxLayout()
-        self.back_button = QPushButton("Back to Catalog")
+        self.back_button = KeyboardButton("Back to Catalog")
         self.back_button.clicked.connect(self.back_to_catalog.emit)
         navigation.addWidget(self.back_button)
         navigation.addStretch()
@@ -57,10 +59,13 @@ class RecommendationsWindow(QWidget):
         self.results_container = QWidget()
         self.results_layout = QVBoxLayout(self.results_container)
         self.results_layout.addStretch()
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(self.results_container)
-        layout.addWidget(scroll)
+        self.scroll_area = QScrollArea()
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.scroll_area.setWidget(self.results_container)
+        layout.addWidget(self.scroll_area)
+        self.movie_navigator = MovieListNavigator(self.scroll_area)
+        self.setTabOrder(self.back_button, self.scroll_area)
 
     def set_user(self, user_id: int | None):
         """Set or clear the session and invalidate every earlier request."""
@@ -94,6 +99,7 @@ class RecommendationsWindow(QWidget):
         self._request_id += 1
 
     def _clear_results(self):
+        self.movie_navigator.clear()
         while self.results_layout.count():
             item = self.results_layout.takeAt(0)
             if item.widget():
@@ -117,6 +123,14 @@ class RecommendationsWindow(QWidget):
             card = MovieCard(recommendation.movie, self.dataset_root)
             card.movie_selected.connect(self.movie_selected.emit)
             self.results_layout.addWidget(card)
+            self.movie_navigator.add_card(card)
+        if self.movie_navigator.cards:
+            self.setTabOrder(self.back_button, self.movie_navigator.cards[0])
+            for current, following in zip(
+                self.movie_navigator.cards, self.movie_navigator.cards[1:]
+            ):
+                self.setTabOrder(current, following)
+            self.setTabOrder(self.movie_navigator.cards[-1], self.back_button)
         self.results_layout.addStretch()
         self.status_label.setText(f"Showing {len(result.items)} movie(s).")
 
@@ -142,4 +156,15 @@ class RecommendationsWindow(QWidget):
     def closeEvent(self, event):
         self._invalidate_requests()
         super().closeEvent(event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.back_button.setFocus()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self.back_to_catalog.emit()
+            event.accept()
+            return
+        super().keyPressEvent(event)
 

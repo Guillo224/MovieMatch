@@ -1,6 +1,7 @@
 # Shared fixtures for the recommendation engine tests (issue #14).
 
 import pytest
+from types import SimpleNamespace
 
 from src.models.movie import Movie
 
@@ -34,3 +35,19 @@ def sample_movies():
               genres=["(no genres listed)"]),
         Movie(13, "Lost Film", 1920, rating_count=70, genres=[]),
     ]
+
+@pytest.fixture
+def make_movie():
+    """Factory for creating movie objects for GUI tests."""
+
+    def factory(movie_id=42):
+        return SimpleNamespace(
+            movie_id=movie_id,
+            title=f"Movie {movie_id}",
+            release_year=2020,
+            genres=["Action", "Drama"],
+            avg_rating=4.0,
+            poster_path=None,
+        )
+
+    return factory

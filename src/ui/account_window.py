@@ -1,10 +1,9 @@
 from pathlib import Path
 
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import pyqtSignal, Qt
 from PyQt6.QtWidgets import (
     QWidget,
     QLabel,
-    QPushButton,
     QVBoxLayout,
     QMessageBox,
     QScrollArea,
@@ -16,6 +15,8 @@ from src.services.watchlist_service import WatchlistService
 from src.ui.movie_card_utils import create_movie_card
 from src.ui.password_field import PasswordField
 from src.ui.layout_utils import clear_layout
+from src.ui.keyboard_button import KeyboardButton
+from src.ui.movie_list_navigator import MovieListNavigator
 
 class AccountWindow(QWidget):
     account_deleted = pyqtSignal()
@@ -52,9 +53,9 @@ class AccountWindow(QWidget):
             placeholder="Enter password to confirm deletion"
         )
 
-        self.delete_button = QPushButton("Delete Account")
-        self.logout_button = QPushButton("Log Out")
-        self.catalog_button = QPushButton("Back to Catalog")
+        self.delete_button = KeyboardButton("Delete Account")
+        self.logout_button = KeyboardButton("Log Out")
+        self.catalog_button = KeyboardButton("Back to Catalog")
 
         # Watchlist preview
         self.watchlist_label = QLabel("My Watchlist")
@@ -68,6 +69,7 @@ class AccountWindow(QWidget):
         self.watchlist_scroll = QScrollArea()
         self.watchlist_scroll.setWidgetResizable(True)
         self.watchlist_scroll.setMaximumHeight(380)
+        self.watchlist_scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         self.watchlist_container = QWidget()
         self.watchlist_layout = QVBoxLayout(
@@ -77,9 +79,12 @@ class AccountWindow(QWidget):
         self.watchlist_scroll.setWidget(
             self.watchlist_container
         )
+        self.watchlist_navigator = MovieListNavigator(
+            self.watchlist_scroll, orientation="vertical"
+        )
 
         # Full watchlist button
-        self.watchlist_button = QPushButton(
+        self.watchlist_button = KeyboardButton(
             "View Full Watchlist"
         )
 
@@ -103,6 +108,19 @@ class AccountWindow(QWidget):
 
         self.setLayout(layout)
 
+        self.password_input.input.setAccessibleName(
+            "Password to confirm account deletion"
+        )
+        self.delete_button.setAccessibleDescription(
+            "Permanently delete this account after password confirmation."
+        )
+        self.setTabOrder(self.catalog_button, self.watchlist_button)
+        self.setTabOrder(self.watchlist_button, self.password_input.input)
+        self.setTabOrder(self.password_input.input, self.password_input.toggle_button)
+        self.setTabOrder(self.password_input.toggle_button, self.delete_button)
+        self.setTabOrder(self.delete_button, self.logout_button)
+        self.setTabOrder(self.logout_button, self.catalog_button)
+
         # Signal connections
         self.delete_button.clicked.connect(
             self.delete_account
@@ -119,6 +137,7 @@ class AccountWindow(QWidget):
 
     def clear_watchlist_preview(self):
         """Remove existing preview cards."""
+        self.watchlist_navigator.clear()
         clear_layout(self.watchlist_layout)
 
     def refresh_watchlist_preview(self):
@@ -159,6 +178,18 @@ class AccountWindow(QWidget):
             )
 
             self.watchlist_layout.addWidget(card)
+            self.watchlist_navigator.add_card(card)
+
+        if self.watchlist_navigator.cards:
+            self.setTabOrder(self.catalog_button, self.watchlist_navigator.cards[0])
+            for current, following in zip(
+                self.watchlist_navigator.cards,
+                self.watchlist_navigator.cards[1:],
+            ):
+                self.setTabOrder(current, following)
+            self.setTabOrder(
+                self.watchlist_navigator.cards[-1], self.watchlist_button
+            )
 
         self.watchlist_layout.addStretch()
 
@@ -166,6 +197,17 @@ class AccountWindow(QWidget):
         """Notify the application when My Account closes."""
         self.window_closed.emit()
         super().closeEvent(event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.catalog_button.setFocus()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self.back_to_catalog.emit()
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     def delete_account(self):
         """Delete the current account after confirmation."""
