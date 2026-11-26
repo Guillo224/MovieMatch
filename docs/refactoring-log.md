@@ -58,6 +58,7 @@ refactoring as it happens:
 | Extract Function (Keyboard Navigation) | `tests/conftest.py`, `tests/test_movie_card.py`, `tests/test_movie_list_navigator.py` | Consolidated duplicated movie object construction into a shared `make_movie` factory fixture to ensure consistent test attributes | Duplicated Code | 521 passed |
 | Remove Dead Code (Keyboard Navigation) | `tests/test_catalog_window.py` | Removed unused `Path` and `QPoint` imports and redundant local imports of `Qt`, `Movie`, and `MovieCard` | Dead Code / Redundant Code | 521 passed |
 
+
 ## Phase 2 Functional Keyboard Implementation
 
 The following rows describe feature work, not behavior-preserving refactorings.
@@ -66,3 +67,10 @@ The following rows describe feature work, not behavior-preserving refactorings.
 |---|---|---|---|
 | 2.4-2.6 | `src/ui/recommendations_window.py`, `src/ui/account_window.py`, `src/ui/watchlist_window.py`, `src/ui/movie_detail_window.py`, `src/ui/movie_list_navigator.py` | Added card navigation to refreshed recommendations, account preview, full watchlist, and similar-movie carousel; carousel uses horizontal arrows while list views remain vertical | 537 passed, 3 skipped, 1 xfailed |
 | 2.4, 2.6-2.8 | `src/ui/movie_detail_window.py`, `src/ui/account_window.py`, `src/ui/watchlist_window.py`, `src/ui/recommendations_window.py`, `src/ui/onboarding_window.py`, `src/ui/movie_rating_onboarding_window.py` | Added keyboard actions, Escape/back handling, initial focus, screen focus order, accessible labels/descriptions, and disabled-state checks while retaining existing signals | 537 passed, 3 skipped, 1 xfailed |
+
+
+## Service Exception Boundary Refactoring
+
+| Name | Location | Before → after | Smell | Tests passed |
+|---|---|---|---|---|
+| Extract Context Manager | `src/services/error_handling.py`; `catalog_service.py`, `rating_service.py`, `watchlist_service.py` | Replaced 12 duplicated repository exception handlers with `translate_database_errors()`, supporting specialized exception mappings while preserving messages, exception causes, repository interactions, and return values | Duplicated Code | 641 passed, 3 skipped, 1 xfailed; includes four new utility test cases |
