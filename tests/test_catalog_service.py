@@ -1,15 +1,16 @@
 # Tests for CatalogService (issue #12).
 # They check the logic the Catalog screen depends on without opening any
 # window, so they also run in the GitLab CI where there is no screen.
-
+from unittest.mock import Mock
 import pytest
 
 from db.db_init import get_connection
-from src.database.errors import RecordNotFoundError
+from src.database.errors import DatabaseError, RecordNotFoundError
 from src.database.movie_repository import MovieRepository
 from src.models.movie import Movie
 from src.services import catalog_service
 from src.services.catalog_service import CatalogService
+from src.services.errors import MovieNotFoundError, ServiceError
 
 # Small catalog with shared words in titles and several genres per movie.
 SAMPLE_MOVIES = [
@@ -115,6 +116,105 @@ def test_get_movie_details_returns_all_fields(service):
     assert movie.cast_names == ["Tom Hanks", "Tim Allen"]
 
 
-def test_get_movie_details_unknown_id_raises_record_not_found(service):
-    with pytest.raises(RecordNotFoundError):
+
+def test_get_movie_details_unknown_id_raises_movie_not_found(service):
+    with pytest.raises(
+        MovieNotFoundError,
+        match=r"Movie 999 was not found\.",
+    ) as raised:
         service.get_movie_details(999)
+
+    assert isinstance(raised.value, LookupError)
+    assert isinstance(raised.value, ServiceError)
+
+
+def test_catalog_missing_record_error_is_translated_and_chained():
+    repository = Mock(spec=MovieRepository)
+    original_error = RecordNotFoundError("Movie lookup failed.")
+    repository.get_movie.side_effect = original_error
+
+    service = CatalogService(repository)
+
+    with pytest.raises(
+        MovieNotFoundError,
+        match="Movie lookup failed.",
+    ) as raised:
+        service.get_movie_details(9)
+
+    repository.get_movie.assert_called_once_with(9)
+    assert raised.value.__cause__ is original_error
+    assert isinstance(raised.value, LookupError)
+    assert isinstance(raised.value, ServiceError)
+
+
+@pytest.mark.parametrize(
+    "service_method, repository_method, args, expected_args, expected_kwargs",
+    [
+        (
+            "search",
+            "search_movies",
+            (),
+            (),
+            {
+                "title": "",
+                "genre": None,
+                "limit": catalog_service.PAGE_SIZE,
+                "offset": 0,
+            },
+        ),
+        (
+            "get_genres",
+            "get_all_genres",
+            (),
+            (),
+            {},
+        ),
+        (
+            "get_movie_details",
+            "get_movie",
+            (5,),
+            (5,),
+            {},
+        ),
+    ],
+)
+def test_catalog_repository_failures_are_translated(
+    service_method,
+    repository_method,
+    args,
+    expected_args,
+    expected_kwargs,
+):
+    repository = Mock(spec=MovieRepository)
+    original_error = DatabaseError("database failed")
+
+    repository_call = getattr(repository, repository_method)
+    repository_call.side_effect = original_error
+
+    service = CatalogService(repository)
+
+    with pytest.raises(ServiceError, match="database failed") as raised:
+        getattr(service, service_method)(*args)
+
+    repository_call.assert_called_once_with(
+        *expected_args,
+        **expected_kwargs,
+    )
+
+    assert raised.value.__cause__ is original_error
+    assert isinstance(raised.value, RuntimeError)
+    assert not isinstance(raised.value, DatabaseError)
+
+
+def test_catalog_does_not_translate_programming_errors():
+    repository = Mock(spec=MovieRepository)
+    original_error = TypeError("Unexpected programming error")
+    repository.get_movie.side_effect = original_error
+
+    service = CatalogService(repository)
+
+    with pytest.raises(TypeError) as raised:
+        service.get_movie_details(5)
+
+    repository.get_movie.assert_called_once_with(5)
+    assert raised.value is original_error
