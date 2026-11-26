@@ -66,3 +66,54 @@ The following rows describe feature work, not behavior-preserving refactorings.
 |---|---|---|---|
 | 2.4-2.6 | `src/ui/recommendations_window.py`, `src/ui/account_window.py`, `src/ui/watchlist_window.py`, `src/ui/movie_detail_window.py`, `src/ui/movie_list_navigator.py` | Added card navigation to refreshed recommendations, account preview, full watchlist, and similar-movie carousel; carousel uses horizontal arrows while list views remain vertical | 537 passed, 3 skipped, 1 xfailed |
 | 2.4, 2.6-2.8 | `src/ui/movie_detail_window.py`, `src/ui/account_window.py`, `src/ui/watchlist_window.py`, `src/ui/recommendations_window.py`, `src/ui/onboarding_window.py`, `src/ui/movie_rating_onboarding_window.py` | Added keyboard actions, Escape/back handling, initial focus, screen focus order, accessible labels/descriptions, and disabled-state checks while retaining existing signals | 537 passed, 3 skipped, 1 xfailed |
+
+
+## Phase 3 - GUI Redesign
+
+The GUI redesign introduced structural improvements to reduce
+duplication, separate presentation responsibilities, and improve
+maintainability.
+
+The following changes were completed alongside the GUI redesign.
+Verification results correspond to the completed redesign rather
+than independently recorded full-suite runs for every extraction.
+
+| Name | Location | Before → after | Smell | Tests passed |
+|---|---|---|---|---|
+| Extract Class | `src/ui/auth_brand_panel.py`, `AuthBrandPanel`; `LoginWindow`, `RegisterWindow` | Authentication branding and layout responsibilities → shared branding component used by both authentication windows | Duplicated Code / Mixed Responsibilities | Final regression: 667 passed |
+| Extract Method | `src/ui/movie_card.py`, `MovieCard` | Card construction responsibilities → separate `_build_list_layout()` and `_build_poster_layout()` methods with shared selection and poster-loading behavior | Long Method / Mixed Responsibilities | Final regression: 667 passed |
+| Extract Method | `src/ui/account_window.py`, `AccountWindow` | Account interface construction → dedicated methods for the header, profile, statistics, watchlist preview, and account settings | Long Method / Multiple Responsibilities | Final regression: 667 passed |
+| Extract Method | `src/ui/recommendations_window.py`, `RecommendationsWindow` | Recommendation presentation updates → dedicated `_reset_presentation()` and `_update_presentation()` methods | Mixed Responsibilities | Final regression: 667 passed |
+| Extract Function | `src/ui/window_utils.py`, `switch_window()` | Authentication window transition responsibilities → reusable function for window geometry, visibility, and window-state management | Mixed Responsibilities | Final regression: 667 passed |
+| Centralize Styling / Extract Constant | `src/ui/theme.py`, `apply_theme()` | Distributed presentation settings → centralized stylesheet, palette, typography, colors, and control dimensions | Scattered Styling / Magic Values | Final regression: 667 passed |
+| Remove Dead Code | `tests/test_movie_card.py` | Unused local movie factory → existing shared `make_movie` fixture | Dead Code | Final regression: 667 passed |
+| Parameterize Tests | `tests/test_movie_card.py` | Tests restricted to the default card presentation → shared parameterized tests for list and poster presentations | Potential Duplicated Test Code | Final regression: 667 passed |
+
+## Phase 3 - Functional GUI Implementation
+
+The following changes represent functional or visual improvements,
+rather than strictly behavior-preserving refactorings.
+
+| Location | Functional change | Verification |
+|---|---|---|
+| `src/ui/login_window.py`, `src/ui/register_window.py` | Redesigned authentication interfaces with shared branding, persistent field labels, and improved window transitions | Full regression passed |
+| `src/ui/catalog_window.py` | Redesigned catalog header, search controls, genre filtering, results, and pagination | Full regression passed |
+| `src/ui/movie_detail_window.py` | Improved movie metadata presentation, poster display, rating controls, watchlist actions, and similar-movie navigation | Full regression passed |
+| `src/ui/recommendations_window.py` | Redesigned recommendation interface with distinct personalized and popular recommendation presentations | Full regression passed |
+| `src/ui/onboarding_window.py`, `src/ui/movie_rating_onboarding_window.py` | Redesigned genre selection and rating onboarding, including progress indicators and keyboard navigation | Full regression passed |
+| `src/ui/movie_card.py`, `src/ui/movie_card_utils.py` | Added poster presentation while retaining list presentation as the default | Full regression passed |
+| `src/ui/account_window.py` | Added personal dashboard, saved-movie statistics, horizontal poster collection, and collapsible account settings | Full regression passed |
+| `src/ui/watchlist_window.py` | Redesigned the full watchlist interface while preserving movie selection and navigation | Full regression passed |
+| `src/ui/account_window.py` | Clears sensitive password input when leaving or collapsing account settings | Full regression passed |
+| `tests/test_movie_card.py`, `tests/test_account_window.py` | Expanded coverage for poster rendering, image fallback, keyboard navigation, account statistics, and settings behavior | 173 targeted tests passed |
+
+### Phase 3 Verification Summary
+
+- Pre-redesign baseline: 637 passing tests.
+- Final targeted GUI regression: 173 passing tests.
+- Final full regression: 667 passing tests.
+- Net increase: 30 passing test cases.
+- Git whitespace validation: passed.
+
+No database schema changes or additional external dependencies
+were introduced by the GUI redesign.

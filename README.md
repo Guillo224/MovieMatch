@@ -1,6 +1,32 @@
 # MovieMatch
 
-A desktop movie recommendation system that provides personalized movie recommendations based on user ratings, preferences, and movie metadata.
+MovieMatch is a desktop movie recommendation application that
+helps users discover movies based on their ratings, favorite
+genres, and movie metadata.
+
+Built with Python, PyQt6, and SQLite, MovieMatch provides a
+personalized movie discovery experience with an integrated
+catalog, recommendation engine, rating system, watchlist,
+and account management interface.
+
+![MovieMatch Logo](assets/app_logo.jpg)
+
+## Features
+
+- Secure user registration and authentication using bcrypt.
+- Movie catalog with title searches, genre filtering, and pagination.
+- Detailed movie information, posters, cast, and synopsis.
+- Personalized movie recommendations.
+- Popular-movie recommendations.
+- Similar-movie discovery.
+- Favorite-genre and movie-rating onboarding.
+- Personal movie ratings from 0.5 to 5.0 stars.
+- Persistent movie watchlists.
+- Personal account dashboard with saved-movie statistics.
+- Password-confirmed account deletion.
+- Consistent dark graphical interface.
+- Keyboard navigation and accessible controls.
+
 
 ## Team
 
@@ -10,14 +36,20 @@ A desktop movie recommendation system that provides personalized movie recommend
 
 ## Tech Stack
 
-- Python
-- PyQt6
-- SQLite
-- pandas
-- Pillow
-- MovieLens Dataset
-- TMDB API
-- GitLab CI
+| Technology | Purpose |
+|---|---|
+| Python 3.14 | Application development |
+| PyQt6 | Desktop graphical user interface |
+| SQLite | Persistent application data |
+| bcrypt | Password hashing and verification |
+| pandas | Dataset processing |
+| Pillow | Image processing |
+| MovieLens ml-32m | Movie and rating dataset |
+| TMDB API | Movie metadata and poster enrichment |
+| pytest | Automated testing |
+| pytest-qt | GUI interaction testing |
+| GitLab CI | Continuous integration |
+
 
 ## Setup
 
@@ -111,32 +143,87 @@ Download the **ml-32m** dataset from [grouplens.org/datasets/movielens/32m](http
 
 ## Testing
 
-Automated tests are implemented using pytest.
+MovieMatch uses pytest and pytest-qt for automated unit,
+integration, architecture, and GUI regression testing.
 
-Run the complete test suite from the project root directory:
+Install the development dependencies:
 
 ```bash
-python -m pytest
+pip install -r requirements-dev.txt
 ```
 
-The current authentication tests verify functionality including:
+Run the complete test suite from the project root:
 
-- SQLite database and user table creation
-- User creation and retrieval
-- User registration
-- Duplicate username rejection
-- Username and password validation
-- Successful login
-- Incorrect password rejection
-- Unknown user rejection
+```bash
+python -m pytest -q
+```
+
+### Test Coverage
+
+The automated test suite verifies:
+
+- User registration and authentication.
+- Password validation and security.
+- Database repositories and persistence.
+- Service-layer behavior and exception handling.
+- Movie catalog searches and genre filtering.
+- Movie details and poster rendering.
+- Personalized and popular recommendations.
+- Rating and watchlist operations.
+- User onboarding and preference management.
+- Account management and deletion.
+- Keyboard accessibility and GUI navigation.
+- Application architecture boundaries.
+
+### Verification Status
+
+Following the Phase 3 GUI redesign:
+
+| Verification | Result |
+|---|---|
+| Pre-redesign regression baseline | 637 passed |
+| Targeted GUI regression | 173 passed |
+| Full redesign regression | 667 passed |
+| Git whitespace validation | Passed |
+
+These results represent local verification of the GUI redesign
+branch. GitLab CI provides additional automated verification
+before changes are merged into the main branch.
+
 
 ## Current Implementation Status
 
-The project is under active development.
+MovieMatch's core application functionality has been implemented
+and integrated throughout the development milestones.
 
-Currently implemented functionality includes user registration and login, password hashing and salting, SQLite user persistence, authentication validation, exception handling, and PyQt6 navigation between the login and registration interfaces.
+| Component | Status |
+|---|---|
+| User registration and authentication | Implemented |
+| Movie catalog | Implemented |
+| Movie details | Implemented |
+| Rating system | Implemented |
+| Watchlist management | Implemented |
+| Preference onboarding | Implemented |
+| Personalized recommendations | Implemented |
+| Popular recommendations | Implemented |
+| Similar-movie recommendations | Implemented |
+| Keyboard accessibility | Implemented |
+| Account management | Implemented |
+| GUI redesign | Implemented; pending final integration review |
+| Automated testing | Implemented |
+| Continuous integration | Implemented |
 
-Movie catalog, rating, watchlist, and recommendation functionality will be integrated as development continues.
+## Project Documentation
+
+Additional technical documentation is available in the `docs/`
+directory.
+
+- [System Architecture](docs/architecture.md)
+- [Database Schema Design](docs/schema_design.md)
+- [Recommendation Engine](docs/recommendation_engine.md)
+- [Performance Baseline](docs/performance_baseline.md)
+- [Refactoring Log](docs/refactoring-log.md)
+- [Cross-Platform Verification](docs/cross-platform-verification.md)
 
 ## Data Sources and Acknowledgments
 

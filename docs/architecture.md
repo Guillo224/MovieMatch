@@ -1,170 +1,420 @@
+
 # System Architecture
 
 ## Overview
 
-MovieMatch is a desktop movie recommendation application developed in Python using PyQt6 for its graphical user interface and SQLite for local data storage.
+MovieMatch is a desktop movie recommendation application developed
+in Python using PyQt6 for its graphical user interface and SQLite
+for persistent data storage.
 
-The application follows a layered architecture that separates the user interface, business logic, database operations, and data models. This organization improves maintainability, testability, and collaboration among team members.
+The application follows a layered architecture that separates
+presentation, business logic, database operations, and data models.
 
-The currently integrated application supports user authentication, account management, movie catalog browsing, title searches, genre filtering, pagination, movie-detail viewing, and movie poster display.
+This separation improves maintainability, testability, component
+reuse, and collaboration among team members.
 
-The recommendation system and user-preference onboarding are being developed as additional components.
+The integrated application supports authentication, account
+management, movie catalog browsing, movie ratings, watchlists,
+preference onboarding, personalized recommendations, and
+similar-movie discovery.
 
 ## Application Architecture
 
-The application consists of four primary layers.
-
 ### 1. User Interface Layer (`src/ui/`)
 
-Contains PyQt6 windows and reusable widgets responsible for collecting user input and presenting information.
+Contains PyQt6 windows and reusable widgets responsible for
+collecting user input and presenting application information.
 
-Main components:
+#### Application Windows
 
-- `LoginWindow` — authenticates existing users.
-- `RegisterWindow` — registers new users.
-- `AccountWindow` — manages logout and account deletion.
-- `CatalogWindow` — displays movies, search controls, genre filters, and pagination.
-- `MovieCard` — displays individual movie summaries and emits selection signals.
-- `MovieDetailWindow` — displays detailed movie metadata, posters, cast information, and synopsis.
+| Component | Responsibility |
+|---|---|
+| `LoginWindow` | Authenticates existing users |
+| `RegisterWindow` | Registers new users |
+| `CatalogWindow` | Provides movie browsing, title searches, genre filtering, and pagination |
+| `MovieDetailWindow` | Displays movie metadata, ratings, watchlist actions, and similar movies |
+| `RecommendationsWindow` | Displays personalized or popular movie recommendations |
+| `OnboardingWindow` | Collects favorite movie genres |
+| `MovieRatingOnboardingWindow` | Collects initial movie ratings and displays onboarding progress |
+| `AccountWindow` | Displays account information, saved-movie statistics, watchlist previews, logout, and account deletion |
+| `WatchlistWindow` | Displays the authenticated user's complete watchlist |
 
-The interface uses PyQt signals to communicate between components and delegates application operations to the appropriate services or repositories.
+#### Reusable Components and Utilities
+
+| Component | Responsibility |
+|---|---|
+| `MovieCard` | Displays movie information and emits movie-selection signals |
+| `PasswordField` | Provides password input and visibility controls |
+| `KeyboardButton` | Supports consistent keyboard button activation |
+| `MovieListNavigator` | Coordinates keyboard navigation between movie cards |
+| `StyledWidget` | Provides reusable styled-widget rendering |
+| `AuthBrandPanel` | Provides shared branding for authentication windows |
+| `theme.py` | Defines application-wide colors, typography, stylesheets, and visual constants |
+| `window_utils.py` | Provides reusable window-transition behavior |
+| `layout_utils.py` | Provides shared layout-clearing operations |
+| `movie_card_utils.py` | Provides reusable movie-card construction and signal connections |
+
+The interface communicates through PyQt signals and delegates
+application operations to services.
+
+UI components do not directly import database-layer components.
 
 ### 2. Service Layer (`src/services/`)
 
-Contains application logic and coordinates operations between the user interface and persistence layer.
+Contains application logic and coordinates operations between
+the interface and persistence layer.
 
-- `AuthService` — handles registration, authentication, password hashing, verification, and account deletion.
-- `CatalogService` — retrieves movie information for the detail interface.
-
-Additional services for ratings, watchlists, and recommendations are developed separately and will be integrated into the user interface as their workflows are completed.
+| Component | Responsibility |
+|---|---|
+| `AuthService` | Registration, authentication, password hashing, verification, and account deletion |
+| `CatalogService` | Movie searches, genre retrieval, and movie details |
+| `RatingService` | Rating validation, storage, retrieval, and removal |
+| `WatchlistService` | Watchlist membership, retrieval, addition, removal, and toggling |
+| `RecommendationService` | Personalized recommendations, popular recommendations, and similar-movie discovery |
 
 Authentication uses bcrypt with a work factor of 12.
 
+Passwords must contain at least eight characters and cannot
+exceed 72 UTF-8 bytes.
+
+Movie ratings support half-star increments from 0.5 to 5.0.
+
 ### 3. Repository Layer (`src/database/`)
 
-Provides access to SQLite databases.
+Provides access to SQLite and encapsulates SQL operations.
 
-- `UserRepository` — creates, retrieves, and deletes user records.
-- `MovieRepository` — retrieves and searches movies and their metadata.
+| Component | Responsibility |
+|---|---|
+| `UserRepository` | Creates, retrieves, and deletes user records |
+| `MovieRepository` | Retrieves and searches movie records and metadata |
+| `RatingRepository` | Stores and retrieves user ratings |
+| `WatchlistRepository` | Stores and retrieves saved movies |
+| `FavoriteGenreRepository` | Stores and retrieves user genre preferences |
+| `BaseRepository` | Provides shared initialization for applicable repositories |
 
-The application also contains repository components for ratings and watchlists.
-
-Repositories encapsulate SQL operations and provide reusable data-access methods.
+Repositories provide reusable data-access methods and isolate
+database operations from presentation and business logic.
 
 ### 4. Model Layer (`src/models/`)
 
-Defines the data objects exchanged between application components.
+Defines structured objects exchanged between application components.
 
-- `User` — represents a registered user.
-- `Movie` — represents a movie and its associated metadata.
+Examples include:
 
-Separating models from database operations allows application components to work with structured objects rather than raw SQL results.
+- `User`: represents a registered user.
+- `Movie`: represents a movie and its associated metadata.
+- `Rating`: represents a user's rating of a movie.
+
+Separating models from database operations allows components
+to work with structured objects rather than raw SQL results.
 
 ## Architecture Diagram
 
 ```mermaid
 flowchart TD
-    A["main.py - Application Controller"]
+    MAIN["main.py - Application Controller"]
 
-    B["Authentication and Account GUI"]
-    C["CatalogWindow"]
-    D["MovieCard"]
-    E["MovieDetailWindow"]
+    subgraph UI["User Interface Layer"]
+        AUTH["Login / Registration"]
+        CAT["Movie Catalog"]
+        DETAIL["Movie Details"]
+        REC["Recommendations"]
+        ONBOARD["Onboarding"]
+        ACCOUNT["Account / Watchlist"]
+        WIDGETS["Reusable Widgets and Theme"]
+    end
 
-    F["AuthService"]
-    G["CatalogService"]
+    subgraph SERVICES["Service Layer"]
+        AS["AuthService"]
+        CS["CatalogService"]
+        RS["RatingService"]
+        WS["WatchlistService"]
+        RECS["RecommendationService"]
+    end
 
-    H["UserRepository"]
-    I["MovieRepository"]
+    subgraph REPOSITORIES["Repository Layer"]
+        UR["UserRepository"]
+        MR["MovieRepository"]
+        RR["RatingRepository"]
+        WR["WatchlistRepository"]
+        GR["FavoriteGenreRepository"]
+    end
 
-    J[("User SQLite Database")]
-    K[("MovieLens SQLite Database")]
-    L["External Poster Assets"]
+    DB[("SQLite Database")]
+    POSTERS["Local Poster Assets"]
 
-    A --> B
-    A --> C
-    A --> E
+    MAIN --> AUTH
+    MAIN --> CAT
+    MAIN --> DETAIL
+    MAIN --> REC
+    MAIN --> ONBOARD
+    MAIN --> ACCOUNT
 
-    B --> F
-    F --> H
-    H --> J
+    AUTH --> AS
+    ACCOUNT --> AS
+    ACCOUNT --> WS
+    CAT --> CS
+    DETAIL --> CS
+    DETAIL --> RS
+    DETAIL --> WS
+    DETAIL --> RECS
+    REC --> RECS
 
-    C --> I
-    C --> D
+    ONBOARD -->|"Signals"| MAIN
+    MAIN --> RS
+    MAIN --> CS
+    MAIN --> GR
+    MAIN --> UR
 
-    D -->|"movie_selected(movie_id)"| C
-    C -->|"movie_selected(movie_id)"| A
-    A -->|"show_movie(movie_id)"| E
+    AS --> UR
+    CS --> MR
+    RS --> RR
+    WS --> WR
 
-    E --> G
-    G --> I
-    I --> K
+    RECS --> MR
+    RECS --> RR
+    RECS --> UR
+    RECS --> GR
 
-    D --> L
-    E --> L
+    UR --> DB
+    MR --> DB
+    RR --> DB
+    WR --> DB
+    GR --> DB
+
+    WIDGETS --> POSTERS
+    DETAIL --> POSTERS
 ```
 
-## User Interface
+The application controller initializes dependencies, connects
+window signals, and coordinates application navigation.
 
-### Authentication and Account Management
+Onboarding persistence is coordinated by the controller.
+Individual UI windows remain independent of database repositories.
 
-The application begins with `LoginWindow`.
+## Graphical User Interface
 
-Users may register through `RegisterWindow` or authenticate with existing credentials.
+### Centralized Visual Theme
 
-After successful authentication, `LoginWindow` emits `login_successful(user)`, and `main.py` opens `CatalogWindow`.
+The application uses a consistent dark visual theme inspired by
+MovieMatch's branding.
 
-Authenticated users can access `AccountWindow` using the **My Account** button in the catalog.
+The theme centralizes:
 
-Account management provides logout and account deletion functionality.
+- Application colors and accent colors.
+- Typography and heading hierarchy.
+- Button, input, and panel styling.
+- Focus, hover, pressed, and disabled states.
+- Scrollbar and movie-card presentation.
+
+The theme is applied to the QApplication during initialization.
+
+Centralizing visual configuration reduces repeated styling
+definitions and allows future visual changes to be managed
+from a shared module.
+
+### Authentication
+
+Login and registration use a shared authentication branding
+component and reusable password fields.
+
+The application supports keyboard-based form interaction,
+accessible field descriptions, and password visibility controls.
+
+Window-transition utilities preserve window geometry and
+maximized or fullscreen state when navigating between the
+authentication interfaces.
 
 ### Movie Catalog
 
-`CatalogWindow` provides the primary movie-browsing interface.
+The catalog supports:
 
-Implemented functionality includes:
-
-- Movie title searches.
+- Title searches.
 - Genre filtering.
 - Paginated results.
-- Movie posters and placeholder text.
+- Movie poster display.
 - Release year, genres, and average rating.
 - Navigation to movie details.
-- Navigation to account management.
+- Navigation to recommendations and account management.
 
-Movie results are presented using reusable `MovieCard` widgets.
+Catalog operations are delegated to CatalogService.
 
-### Movie Detail Window
+### Movie Card Presentations
 
-Selecting a movie card emits a signal containing the movie's ID.
+MovieCard supports two presentation modes.
 
-`CatalogWindow` forwards the selected ID to the application controller in `main.py`.
+- `list`: horizontal presentation containing a poster and movie
+  metadata. This remains the default presentation.
+- `poster`: vertical presentation designed for compact movie
+  collections and the account dashboard.
 
-The controller invokes `MovieDetailWindow.show_movie(movie_id)`.
+Both presentations share movie-selection signals, poster loading,
+missing-poster handling, accessibility descriptions, and
+keyboard activation.
 
-`MovieDetailWindow` uses `CatalogService` to retrieve the selected movie and displays:
+### Movie Details
 
-- Movie title.
-- Release year.
+Selecting a movie opens MovieDetailWindow through the application
+controller.
+
+The detail interface displays:
+
+- Movie title and release year.
 - Average rating and rating count.
-- Genres.
-- Cast information.
-- Synopsis.
+- Genres, cast information, and synopsis.
 - Movie poster.
+- Personal rating controls.
+- Watchlist actions.
+- Similar-movie recommendations.
 
 Missing optional metadata is handled through fallback text.
 
-If a poster is unavailable or cannot be loaded, the interface displays **No Poster**.
+Unavailable poster images display a No Poster placeholder.
 
-The detail window remains separate from the catalog and is hidden when the user logs out.
+Similar-movie recommendations are retrieved through a background
+worker to avoid blocking the interface during recommendation
+generation.
+
+### Recommendations
+
+RecommendationsWindow displays either personalized recommendations
+or popular movies, depending on the user's available preferences
+and recommendation eligibility.
+
+Recommendation generation is performed through a background
+worker.
+
+The interface distinguishes loading, successful, empty, and
+error states.
+
+### User Onboarding
+
+New users can establish their preferences through two stages:
+
+1. Favorite-genre selection.
+2. Initial movie ratings.
+
+The interface displays onboarding progress and supports
+navigation to the catalog before completing onboarding.
+
+Saved ratings and preferences are used by the recommendation
+system according to its eligibility and fallback rules.
+
+### Account Management and Watchlist
+
+AccountWindow provides a personal dashboard containing:
+
+- Username and account information.
+- Total saved-movie count.
+- A horizontal preview of up to six saved movies.
+- Navigation to the complete watchlist.
+- Logout.
+- Collapsible account settings.
+- Password-confirmed account deletion.
+
+WatchlistWindow displays the complete saved-movie collection.
+
+Both interfaces reuse MovieCard and the shared movie-detail
+window.
+
+Sensitive password input is cleared when account settings
+are collapsed or when leaving the account interface.
+
+
+### Keyboard Accessibility Architecture
+
+Keyboard accessibility is implemented at the presentation
+layer using reusable components, Qt focus management,
+event filters, and explicit navigation sequences.
+
+#### Reusable Components
+
+| Component | Implementation responsibility |
+|---|---|
+| `KeyboardButton` | Provides consistent Enter and Return activation while retaining native Space activation |
+| `MovieCard` | Supports StrongFocus, accessible descriptions, mouse selection, and keyboard activation |
+| `MovieListNavigator` | Coordinates directional navigation between movie cards |
+| `PasswordField` | Provides independently focusable password input and visibility controls |
+| `theme.py` | Defines consistent visual focus indicators across interactive controls |
+
+#### Navigation Strategies
+
+MovieListNavigator supports two collection orientations:
+
+- Vertical: Up, Down, Home, and End navigation.
+- Horizontal: Left, Right, Home, and End navigation.
+
+Navigation is bounded by the first and last cards in the
+collection. When a card receives focus, the associated
+scroll area ensures that the focused card remains visible.
+
+Genre selection uses a window-specific event filter to
+support directional navigation across a three-column grid.
+
+#### Focus Management
+
+Application windows define explicit Tab sequences where
+necessary to maintain predictable navigation.
+
+Focus management includes:
+
+- Initial focus when opening application windows.
+- Forward and reverse Tab navigation.
+- Focus restoration after applicable interface transitions.
+- Exclusion of hidden and disabled controls.
+- Automatic scrolling to focused movie cards.
+- Navigator cleanup when movie collections are refreshed.
+- Prevention of repeated activation from automatic key repetition.
+
+#### Accessibility Metadata
+
+Interactive components provide accessible names and
+descriptions where appropriate.
+
+Persistent form labels are associated with their respective
+input fields through Qt's label buddy mechanism.
+
+The centralized theme provides visible focus indicators
+that distinguish keyboard focus from normal and hover states.
+
+#### Verification
+
+Keyboard interaction is verified using pytest-qt.
+
+Automated tests cover:
+
+- Forward and reverse Tab navigation.
+- Enter, Return, and Space activation.
+- Vertical and horizontal movie-card navigation.
+- Home and End navigation.
+- Collection boundary behavior.
+- Automatic key repetition prevention.
+- Escape navigation.
+- Hidden account-setting controls.
+- List and poster movie-card presentations.
+- Password cleanup during account navigation.
+
+Keyboard accessibility was included in the Phase 3 full
+regression suite, which completed with 667 passing tests.
+
 
 ## Database
 
 MovieMatch uses SQLite for persistent application data.
 
-### User Database
+The integrated application resolves its database path using:
 
-The user repository stores account information, including:
+`<dataset_root>/data/movies.db`
+
+The dataset root can be configured through the
+`MOVIEMATCH_DATA_ROOT` environment variable.
+
+The shared database stores movie metadata, user accounts,
+ratings, watchlists, and favorite-genre preferences.
+
+### User Accounts
+
+Account records contain:
 
 - User ID.
 - Username.
@@ -175,139 +425,149 @@ The user repository stores account information, including:
 
 Passwords are never intentionally stored as plaintext.
 
-bcrypt hashes contain the algorithm identifier, cost factor, salt, and password hash.
+bcrypt hashes contain the algorithm identifier, cost factor,
+salt, and password hash.
 
-The `password_salt` field remains in the schema for compatibility and is stored as an empty string for bcrypt-generated hashes.
+The password_salt field remains in the schema for compatibility
+and is stored as an empty string for bcrypt-generated hashes.
 
-### Movie Database
+### Movie Data and Poster Assets
 
-The movie catalog uses a local SQLite database populated from the MovieLens dataset and enriched movie metadata.
+The movie catalog is populated from the MovieLens dataset and
+enriched movie metadata.
 
-The external dataset is configured using the `MOVIEMATCH_DATA_ROOT` environment variable.
+Movie posters are loaded from paths associated with movie
+records, resolving relative paths against the dataset root.
 
-The application resolves the movie database from:
+The dataset database and poster collection are distributed
+separately from the source-code repository.
 
-`<dataset_root>/data/movies.db`
-
-Movie posters are loaded from paths associated with movie records, resolving relative paths against the dataset root.
-
-The dataset and poster assets are stored outside the source-code repository.
-
-### Current Database Configuration
-
-The integrated application currently initializes the user repository using its default local database configuration and the movie repository using the external MovieLens database.
-
-This separation must be considered when integrating features that associate user accounts with movie ratings, watchlists, or preferences.
+See `docs/schema_design.md` for additional database details.
 
 ## Recommendation Engine
 
-MovieMatch is designed to provide content-based movie recommendations using movie features and similarity calculations.
+MovieMatch provides content-based recommendations using movie
+features, user ratings, favorite genres, and similarity
+calculations.
 
-The planned user experience includes:
+The recommendation system supports:
 
-- Favorite-genre selection.
-- Ratings for at least five popular movies.
-- Personalized recommendations after onboarding requirements are satisfied.
-- A Popular fallback while onboarding is incomplete.
+- Rating-based personalization.
+- Favorite-genre personalization.
+- Blended rating and genre preferences.
+- Popular-movie fallback.
+- Similar-movie discovery.
 
-The recommendation components are developed separately from the GUI, allowing recommendation algorithms and database operations to be tested independently.
+Recommendation logic remains separate from the GUI, allowing
+algorithms and database interactions to be tested independently.
 
-Integration of the complete onboarding and recommendation workflow remains an upcoming development task.
+See `docs/recommendation_engine.md` for implementation details
+and `docs/performance_baseline.md` for performance measurements.
 
 ## Data Flow
 
 ### User Registration
 
-1. The user enters a username and password in `RegisterWindow`.
-2. The interface validates password confirmation.
-3. `AuthService` validates the submitted credentials.
-4. `UserRepository` checks for existing usernames.
-5. bcrypt generates a salt and hashes the password.
-6. The repository stores the account information in SQLite.
+1. The user enters a username and password.
+2. RegisterWindow validates password confirmation.
+3. AuthService validates the submitted credentials.
+4. UserRepository checks for an existing username.
+5. bcrypt generates the password hash.
+6. The repository stores the account.
 7. The interface displays the appropriate result.
 
 ### User Login
 
-1. The user enters credentials in `LoginWindow`.
-2. `AuthService` retrieves the corresponding user.
-3. bcrypt verifies the entered password against the stored hash.
-4. Successful authentication returns the corresponding `User` object.
-5. `LoginWindow` emits `login_successful(user)`.
-6. `main.py` opens `CatalogWindow`.
-7. The user can browse movies or access account management.
+1. The user submits credentials through LoginWindow.
+2. AuthService retrieves the corresponding account.
+3. bcrypt verifies the submitted password.
+4. Successful authentication returns a User object.
+5. LoginWindow emits `login_successful(user)`.
+6. The application controller evaluates onboarding status.
+7. The appropriate onboarding or catalog interface opens.
 
 ### Movie Catalog Search
 
-1. The user enters a search term or selects a genre.
-2. `CatalogWindow` requests matching movies from `MovieRepository`.
-3. The repository queries the SQLite movie database.
+1. The user enters a title or selects a genre.
+2. CatalogWindow requests matching movies from CatalogService.
+3. CatalogService delegates retrieval to MovieRepository.
 4. Matching movie records are returned.
-5. `CatalogWindow` creates a `MovieCard` for each result.
-6. Each card displays the available movie information and poster.
-7. Pagination allows the user to browse additional results.
+5. CatalogWindow creates reusable MovieCard widgets.
+6. Pagination allows additional results to be retrieved.
 
 ### Movie Detail Selection
 
-1. The user clicks a `MovieCard`.
+1. The user activates a MovieCard.
 2. The card emits `movie_selected(movie_id)`.
-3. `CatalogWindow` forwards the selection signal.
-4. `main.py` calls `MovieDetailWindow.show_movie(movie_id)`.
-5. `CatalogService` retrieves the movie through `MovieRepository`.
-6. The detail window displays metadata and the associated poster.
-7. Missing metadata and unavailable posters are handled gracefully.
+3. The containing interface forwards the selection.
+4. The application controller opens the shared detail window.
+5. CatalogService retrieves the movie.
+6. MovieDetailWindow displays metadata and available actions.
+
+### Movie Rating
+
+1. The authenticated user selects a supported rating.
+2. RatingService validates the rating.
+3. RatingRepository persists the rating.
+4. The interface refreshes the displayed personal rating.
+
+### Watchlist Management
+
+1. The authenticated user selects a watchlist action.
+2. WatchlistService coordinates the requested operation.
+3. WatchlistRepository updates the saved-movie records.
+4. The interface refreshes watchlist membership.
+5. The account dashboard and full watchlist retrieve updated
+   collections when opened.
+
+### Recommendation Generation
+
+1. The user opens RecommendationsWindow.
+2. A background worker requests recommendations.
+3. RecommendationService evaluates available user preferences.
+4. The service generates personalized recommendations or
+   returns the appropriate popular-movie fallback.
+5. The interface displays the resulting movie collection.
 
 ### Account Deletion
 
-1. The user opens `AccountWindow`.
-2. The user enters their password and requests account deletion.
+1. The user expands account settings.
+2. The user enters their password and requests deletion.
 3. A confirmation dialog warns that deletion is permanent.
-4. `AuthService` verifies the user's credentials.
-5. `UserRepository` deletes the account record.
-6. Related records are removed according to applicable database constraints.
-7. The application returns to the login screen.
+4. AuthService verifies the submitted password.
+5. UserRepository deletes the account.
+6. Related records are removed according to applicable
+   database constraints.
+7. The application returns to LoginWindow.
 
 ### User Logout
 
-1. The user selects **Log Out** in `AccountWindow`.
-2. The account window emits `logout_requested`.
-3. `main.py` hides the catalog and movie-detail windows.
-4. The application returns to `LoginWindow`.
-5. Authentication is required to access the application again.
+1. The user selects Log Out.
+2. AccountWindow emits `logout_requested`.
+3. The controller clears the active user session and resets
+   applicable user-specific interface state.
+4. Authenticated interfaces are hidden or closed.
+5. The application returns to LoginWindow.
 
 ## Exception Handling
 
-Expected application errors are handled using Python `try`/`except` blocks.
+Expected application failures are handled using Python
+try/except blocks.
 
-The repository layer handles database-related errors and converts them into application-level exceptions where appropriate.
+The repository layer handles database-related failures and
+translates them into repository-level exceptions where appropriate.
 
-The service layer validates operations and coordinates business logic.
+The service layer validates operations and coordinates business
+logic.
 
-The PyQt6 interface displays user-friendly error messages through dialogs rather than allowing expected failures to terminate the application.
-
-Missing movie metadata and unavailable poster files are handled without interrupting normal catalog navigation.
-
-## Testing and Continuous Integration
-
-MovieMatch uses pytest for automated testing and pytest-qt for GUI interaction testing.
-
-Tests cover authentication, repositories, services, catalog behavior, movie-detail display, poster loading, and GUI navigation.
-
-GitLab CI automatically runs the test suite using a Python 3.14 Docker environment.
-
-The CI configuration installs application and development dependencies, provides required Linux libraries for PyQt6, and uses the `QT_QPA_PLATFORM=offscreen` setting to support headless GUI tests.
-
-The automated suite is executed with:
-
-`python -m pytest -q`
-
-The CI pipeline helps detect regressions before new features are merged into the main branch.
-
+The interface presents user-friendly error messages and
+fallback states for expected failures.
 
 ### Service Exception Boundary
 
-The application follows a layered architecture:
+The application follows the dependency direction:
 
-UI → Services → Repositories
+`UI → Services → Repositories`
 
 The UI must not import directly from the database layer.
 
@@ -317,21 +577,62 @@ exceptions before they reach the UI.
 
 The service exception hierarchy includes:
 
-- ServiceError: Base exception for service-layer failures.
-- MovieNotFoundError: Indicates that a requested movie does not exist.
-- InvalidRatingError: Indicates that a rating violates supported
-  application rules.
+- `ServiceError`: base exception for service-layer failures.
+- `MovieNotFoundError`: indicates that a requested movie
+  does not exist.
+- `InvalidRatingError`: indicates an unsupported rating.
 
-Translated exceptions preserve their original messages and causes
-through exception chaining. Unrelated programming errors are not
-intercepted by the service exception handlers.
+Translated exceptions preserve their original messages and
+causes through exception chaining.
 
-MovieDetailWindow handles service-layer exceptions without importing
-persistence-layer exceptions directly.
+Unrelated programming errors are not intercepted by these
+service exception handlers.
 
-An AST-based architecture test prevents direct database imports
-within the UI package, including absolute and relative imports.
+MovieDetailWindow handles service-layer exceptions without
+importing persistence-layer exceptions directly.
 
-Service and GUI tests verify exception translation, exception
-chaining, repository interactions, error dialogs, and failure
-handling during rating and watchlist operations.
+An AST-based architecture test checks for direct database
+imports within the UI package, including absolute and
+relative imports.
+
+## Testing and Continuous Integration
+
+MovieMatch uses pytest and pytest-qt for automated testing.
+
+Test coverage includes:
+
+- Authentication and password validation.
+- Repository operations and persistence.
+- Service-layer behavior.
+- Recommendation generation.
+- Rating and watchlist management.
+- Onboarding workflows.
+- Movie metadata and poster rendering.
+- Keyboard accessibility and navigation.
+- Account management.
+- Exception translation and architecture boundaries.
+- GUI regression testing.
+
+GitLab CI runs the automated test suite using a Python 3.14
+Docker environment.
+
+The CI configuration installs application and development
+dependencies, provides required Linux libraries for PyQt6,
+and uses QT_QPA_PLATFORM=offscreen for headless GUI testing.
+
+The automated suite is executed with:
+
+```bash
+python -m pytest -q
+```
+
+### GUI Redesign Verification
+
+The full local regression suite completed with 667 passing
+tests following the Phase 3 GUI redesign.
+
+This result represents the verified redesign branch before
+its integration into the main branch.
+
+The final integrated test count should be updated after
+all remaining merge requests are completed.

@@ -21,12 +21,16 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QComboBox,
     QScrollArea,
+    QFrame,
 )
 
 from src.models.movie import Movie
+
 from src.ui.movie_card import MovieCard
 from src.ui.keyboard_button import KeyboardButton
 from src.ui.movie_list_navigator import MovieListNavigator
+from src.ui.theme import PRIMARY
+
 from src.services.catalog_service import CatalogService
 from src.services.errors import MovieNotFoundError, ServiceError
 from src.services.rating_service import RatingService
@@ -95,8 +99,10 @@ class MovieDetailWindow(QWidget):
         self._similar_request_id = 0
         self._similar_workers = set()
 
-        self.setWindowTitle("MovieMatch - Movie details")
-        self.setMinimumWidth(650)
+        self.setWindowTitle("MovieMatch — Movie Details")
+        self.setProperty("page", True)
+        self.setMinimumSize(760, 480)
+        self.resize(1100, 800)
 
         self._build_widgets()
         self._build_layout()
@@ -116,49 +122,86 @@ class MovieDetailWindow(QWidget):
     # ---------- building the window ----------
     def _build_widgets(self):
         self.title_label = QLabel()
-        self.title_label.setStyleSheet("font-size: 18px; font-weight: bold;")
+        self.title_label.setObjectName("detailTitle")
+        self.title_label.setTextFormat(
+            Qt.TextFormat.PlainText
+        )
         self.title_label.setWordWrap(True)
 
         self.info_label = QLabel()
+        self.info_label.setObjectName("detailInfo")
+        self.info_label.setWordWrap(True)
 
         self.genres_label = QLabel()
+        self.genres_label.setProperty("role", "muted")
         self.genres_label.setWordWrap(True)
 
         self.cast_label = QLabel()
+        self.cast_label.setProperty("role", "muted")
         self.cast_label.setWordWrap(True)
 
         self.synopsis_label = QLabel()
+        self.synopsis_label.setObjectName("detailSynopsis")
+        self.synopsis_label.setTextFormat(
+            Qt.TextFormat.PlainText
+        )
         self.synopsis_label.setWordWrap(True)
 
+        # Main movie poster
         self.poster_label = QLabel()
-        self.poster_label.setFixedSize(200, 300)
+        self.poster_label.setObjectName("detailPoster")
+        self.poster_label.setFixedSize(240, 360)
         self.poster_label.setAlignment(
             Qt.AlignmentFlag.AlignCenter
         )
 
+        # Rating selector
         self.rating_combo = QComboBox()
+        self.rating_combo.setMinimumWidth(110)
+        self.rating_combo.setMinimumHeight(44)
         self.rating_combo.setPlaceholderText("Choose")
         self.rating_combo.setAccessibleName("Your rating")
         self.rating_combo.setAccessibleDescription(
-            "Choose a rating from 0.5 to 5.0 stars in half-star increments."
+            "Choose a rating from 0.5 to 5.0 stars "
+            "in half-star increments."
         )
 
         for value in self._generate_rating_choices():
-            self.rating_combo.addItem(f"{value:.1f} ★", value)
+            self.rating_combo.addItem(
+                f"{value:.1f} ★", value
+            )
 
+        # Save rating
         self.rate_button = KeyboardButton("Rate")
+        self.rate_button.setProperty("role", "primary")
+        self.rate_button.setMinimumHeight(44)
+        self.rate_button.setMinimumWidth(80)
         self.rate_button.setAccessibleName("Rate movie")
-        self.rate_button.setAccessibleDescription("Save your selected movie rating.")
-        self.rate_button.clicked.connect(self._submit_rating)
+        self.rate_button.setAccessibleDescription(
+            "Save your selected movie rating."
+        )
+        self.rate_button.clicked.connect(
+            self._submit_rating
+        )
 
         self.user_rating_label = QLabel()
+        self.user_rating_label.setProperty("role", "muted")
+        self.user_rating_label.setWordWrap(True)
 
-        self.watchlist_button = KeyboardButton("Add to Watchlist")
-        self.watchlist_button.setAccessibleName("Add to Watchlist")
+        # Watchlist
+        self.watchlist_button = KeyboardButton(
+            "Add to Watchlist"
+        )
+        self.watchlist_button.setMinimumHeight(44)
+        self.watchlist_button.setAccessibleName(
+            "Add to Watchlist"
+        )
         self.watchlist_button.setAccessibleDescription(
             "Add this movie to your watchlist."
         )
-        self.watchlist_button.clicked.connect(self._toggle_watchlist)
+        self.watchlist_button.clicked.connect(
+            self._toggle_watchlist
+        )
 
         self._build_similar_widgets()
 
@@ -183,53 +226,165 @@ class MovieDetailWindow(QWidget):
         self.similar_scroll_area.setVerticalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
-        self.similar_container.setMinimumHeight(190)
-        self.similar_scroll_area.setMinimumHeight(210)
-        self.similar_scroll_area.setMaximumHeight(240)
+
+        self.similar_layout.setContentsMargins(0, 4, 0, 4)
+        self.similar_layout.setSpacing(12)
+
+        self.similar_container.setMinimumHeight(220)
+        self.similar_scroll_area.setMinimumHeight(250)
+        self.similar_scroll_area.setMaximumHeight(300)
 
     def _build_layout(self):
-        # Main vertical layout for the entire window.
-        main_layout = QVBoxLayout()
+        main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
 
-        # Top section: poster on the left, details on the right.
+        # ==========================================
+        # Branded header
+        # ==========================================
+
+        header = QFrame()
+        header.setObjectName("catalogHeader")
+
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(24, 14, 24, 14)
+
+        brand = QLabel(
+            f'Movie<span style="color: {PRIMARY};">'
+            'Match</span>'
+        )
+        brand.setObjectName("catalogBrand")
+
+        page_name = QLabel("MOVIE DETAILS")
+        page_name.setProperty("role", "metadata")
+
+        header_layout.addWidget(brand)
+        header_layout.addStretch(1)
+        header_layout.addWidget(page_name)
+
+        main_layout.addWidget(header)
+
+        # ==========================================
+        # Scrollable page
+        # ==========================================
+
+        self.page_scroll_area = QScrollArea()
+        self.page_scroll_area.setWidgetResizable(True)
+        self.page_scroll_area.setFocusPolicy(
+            Qt.FocusPolicy.NoFocus
+        )
+        self.page_scroll_area.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+
+        content = QWidget()
+        content.setProperty("page", True)
+
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(24, 24, 24, 24)
+        content_layout.setSpacing(16)
+
+        # ==========================================
+        # Movie information
+        # ==========================================
+
         movie_layout = QHBoxLayout()
+        movie_layout.setSpacing(28)
+
         details_layout = QVBoxLayout()
+        details_layout.setSpacing(10)
 
         details_layout.addWidget(self.title_label)
         details_layout.addWidget(self.info_label)
         details_layout.addWidget(self.genres_label)
-        details_layout.addWidget(self.cast_label)
-        details_layout.addWidget(QLabel("Synopsis:"))
+        details_layout.addSpacing(12)
+
+        synopsis_heading = QLabel("Synopsis")
+        synopsis_heading.setProperty("role", "section")
+
+        details_layout.addWidget(synopsis_heading)
         details_layout.addWidget(self.synopsis_label)
+        details_layout.addSpacing(8)
+        details_layout.addWidget(self.cast_label)
+        details_layout.addSpacing(12)
+
+        # ==========================================
+        # Rating and watchlist panel
+        # ==========================================
+
+        actions_panel = QFrame()
+        actions_panel.setObjectName("detailActions")
+
+        actions_layout = QVBoxLayout(actions_panel)
+        actions_layout.setContentsMargins(16, 16, 16, 16)
+        actions_layout.setSpacing(10)
+
+        rating_heading = QLabel("Your rating")
+        rating_heading.setProperty("role", "section")
+
+        actions_layout.addWidget(rating_heading)
 
         rating_row = QHBoxLayout()
-        rating_row.addWidget(QLabel("Your rating:"))
-        rating_row.addWidget(self.rating_combo)
+        rating_row.setSpacing(8)
+
+        rating_row.addWidget(self.rating_combo, 1)
         rating_row.addWidget(self.rate_button)
-        rating_row.addStretch()
 
-        details_layout.addLayout(rating_row)
-        details_layout.addWidget(self.user_rating_label)
-        details_layout.addWidget(self.watchlist_button)
-        details_layout.addStretch()
+        actions_layout.addLayout(rating_row)
+        actions_layout.addWidget(self.user_rating_label)
 
-        movie_layout.addWidget(self.poster_label)
+        actions_layout.addSpacing(4)
+        actions_layout.addWidget(self.watchlist_button)
+
+        details_layout.addWidget(actions_panel)
+        details_layout.addStretch(1)
+
+        movie_layout.addWidget(
+            self.poster_label,
+            alignment=Qt.AlignmentFlag.AlignTop,
+        )
+
         movie_layout.addLayout(details_layout, 1)
 
-        # Add the top section to the window.
-        main_layout.addLayout(movie_layout)
+        content_layout.addLayout(movie_layout)
 
-        # Bottom section: full-width More Like This carousel.
-        main_layout.addSpacing(16)
-        self._build_similar_layout(main_layout)
-        main_layout.addStretch()
+        # ==========================================
+        # Similar movies
+        # ==========================================
 
-        self.setLayout(main_layout)
+        content_layout.addSpacing(12)
+
+        divider = QFrame()
+        divider.setProperty("role", "divider")
+
+        content_layout.addWidget(divider)
+        content_layout.addSpacing(8)
+
+        self._build_similar_layout(content_layout)
+
+        content_layout.addStretch(1)
+
+        self.page_scroll_area.setWidget(content)
+        main_layout.addWidget(self.page_scroll_area, 1)
 
     def _build_similar_layout(self, main_layout: QVBoxLayout):
-        """Add the More Like This section to the movie-details layout."""
-        main_layout.addWidget(QLabel("More Like This"))
-        main_layout.addWidget(self.similar_status_label)
+        """Add the More Like This section."""
+
+        section_header = QHBoxLayout()
+
+        heading = QLabel("More Like This")
+        heading.setProperty("role", "section")
+
+        self.similar_status_label.setProperty(
+            "role", "muted"
+        )
+        self.similar_status_label.setWordWrap(True)
+
+        section_header.addWidget(heading)
+        section_header.addStretch(1)
+        section_header.addWidget(self.similar_status_label)
+
+        main_layout.addLayout(section_header)
         main_layout.addWidget(self.similar_scroll_area)
 
     def _load_poster(self, movie: Movie):
@@ -248,8 +403,7 @@ class MovieDetailWindow(QWidget):
             if not pixmap.isNull():
                 self.poster_label.setPixmap(
                     pixmap.scaled(
-                        200,
-                        300,
+                        self.poster_label.size(),
                         Qt.AspectRatioMode.KeepAspectRatio,
                         Qt.TransformationMode.SmoothTransformation,
                     )
@@ -284,6 +438,7 @@ class MovieDetailWindow(QWidget):
         self._fill(movie)
         self._refresh_user_controls()
         self._load_similar_movies(movie_id)
+        self.page_scroll_area.verticalScrollBar().setValue(0)
 
         self.show()
         # Bring the window to the front if it was already open.
@@ -344,7 +499,7 @@ class MovieDetailWindow(QWidget):
             for child in card.findChildren(QWidget):
                 child.installEventFilter(self)
 
-            card.setFixedWidth(280)
+            card.setFixedWidth(360)
             card.movie_selected.connect(self.show_movie)
             self.similar_layout.addWidget(card)
             self.similar_navigator.add_card(card)
