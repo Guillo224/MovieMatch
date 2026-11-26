@@ -1,6 +1,11 @@
 # MovieMatch
 
-A desktop movie recommendation system that provides personalized movie recommendations based on user ratings, preferences, and movie metadata.
+A desktop movie recommendation system that runs fully offline. Users rate
+movies, keep a watchlist, and get personalized recommendations from a
+content-based engine (cosine similarity over movie genres, built from the
+user's own taste profile). The catalog is the MovieLens ml-32m
+dataset (87,585 movies) with posters, synopses and cast from TMDB, all
+preloaded: the app never calls an online API.
 
 ## Team
 
@@ -8,139 +13,286 @@ A desktop movie recommendation system that provides personalized movie recommend
 - Guillermo L. Rivera Matos (Y00632412) — Movie Catalog, Recommendation Engine, Repository Setup
 - Pablo A. Rodríguez Ramos (Y00632424) — Requirements, Rating System, Watchlist
 
-## Tech Stack
+Repository: <https://gitlab.com/coen3410-group03/coen3410-project>
 
-- Python
-- PyQt6
-- SQLite
-- pandas
-- Pillow
-- MovieLens Dataset
-- TMDB API
-- GitLab CI
+## Features
 
-## Setup
+- **Accounts:** register, log in, log out and delete your account. Passwords
+  must be 8 characters to 72 bytes long, are hashed with bcrypt, and can be
+  shown or hidden while typing.
+- **Onboarding:** pick your favorite genres and rate 5 movies.
+- **Catalog:** browse all movies page by page, search by title and filter by
+  genre.
+- **Movie details:** poster, synopsis, cast, genres, year and average rating.
+- **Ratings:** rate any movie from 0.5 to 5.0 stars, in half-star steps.
+  Rating a movie again replaces your previous rating.
+- **Watchlist:** add or remove movies from the movie details. **My Account**
+  shows the 6 most recently added and opens the full list.
+- **Recommendations:** personalized from your ratings and favorite genres;
+  a "Popular" list when there is nothing to personalize from yet.
+- **More Like This:** movies similar to the one you are viewing.
+- **Keyboard navigation:** the whole app can be used without a mouse.
+  - **Tab** / **Shift+Tab** move between fields and buttons; **Enter** or
+    **Space** presses the focused button.
+  - **Enter** in the login form logs in. In the registration form it moves
+    to the next field, and on the last one it creates the account.
+  - **Ctrl+F** jumps to the catalog search box; **Enter** there runs the
+    search.
+  - **Enter** or **Space** on a movie card opens its details. **Up** /
+    **Down** move between cards (catalog, recommendations, watchlist and
+    My Account), **Left** / **Right** in More Like This, and **Home** /
+    **End** jump to the first or last card.
+  - **Esc** goes back: it closes the movie details; returns to the catalog
+    from Recommendations, My Account and both onboarding screens; to My
+    Account from the watchlist; and to the login screen from registration.
 
-### Prerequisites
+## Tested platforms
 
-- Python 3
-- Git
+| Operating system | Python | Terminal | Result |
+|---|---|---|---|
+| Windows 11 | 3.14.10 | Git Bash | Full test suite passing, full GUI flow OK |
+| Debian 13.7 (MATE, live USB) | 3.13.5 (system Python) | MATE Terminal | Full test suite passing, full GUI flow OK (2026-11-21) |
 
-### 1. Clone the repository
+## Requirements
+
+- **Python 3.13 or 3.14** (the two versions tested above).
+- **Git**.
+- **Dependencies**, with pinned versions:
+  - `requirements.txt` to run the app: PyQt6, pandas, NumPy, Pillow, bcrypt,
+    requests.
+  - `requirements-dev.txt` to run the tests: the above plus pytest,
+    pytest-qt and pytest-cov.
+- **The data package** `moviematch-data-ml-32m.zip` (about 292 MB, 328 MB
+  unzipped). It holds `data/movies.db` and `assets/posters/`, which are too
+  large for git. See [step 4](#4-get-the-data).
+
+## Installation
+
+All commands run from the project root, the folder that contains
+`README.md`.
+
+### 1. Get the code
+
+From the submission zip, unzip it and open a terminal in the project folder.
+
+From GitLab:
 
 ```bash
-git clone <repository-url>
+git clone https://gitlab.com/coen3410-group03/coen3410-project.git
 cd coen3410-project
 ```
 
-### 2. Create and activate a virtual environment
+### 2. Install system packages (Debian only)
 
-**Windows:**
+```bash
+sudo apt update
+sudo apt install -y git python3-venv python3-pip libxcb-cursor0
+```
+
+`libxcb-cursor0` is needed by PyQt6 to open windows on Linux. Windows needs
+nothing extra beyond Python and Git (Git for Windows includes Git Bash).
+
+### 3. Create the virtual environment and install dependencies
+
+**Windows 11 (Git Bash):**
 
 ```bash
 python -m venv .venv
-.venv\Scripts\activate
-```
-
-**Linux/WSL2:**
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-```
-
-### 3. Install dependencies
-
-```bash
+source .venv/Scripts/activate
 pip install -r requirements.txt
 ```
 
-The required packages are listed in `requirements.txt`.
+**Debian 13:**
 
-### 4. Get the dataset assets
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
 
-`data/movies.db` and `assets/posters/` are not stored in git (they're large binary files — see `.gitignore`). You'll receive a `moviematch-data-ml-32m.zip` archive from a teammate via shared drive.
+Activate the virtual environment again (the `source` line) every time you
+open a new terminal. Once it is active, `python` works on both platforms.
 
-1. Unzip it **at the project root** — it already contains `data/movies.db`, `assets/posters/...`, and `data/reports/` (no manual moving of files needed).
-2. With the venv active, run:
-   ```bash
-   python -m src.dataset_packaging verify
-   ```
-   You should see `[PASS] manifest_verification: Local assets match the committed manifest.` If it fails, re-download the archive.
-3. Optionally, also run `python -m src.dataset_packaging validate` to see the full per-check breakdown (row counts, TMDB mapping, poster health, etc.) — the archive bundles the report files needed for this to work on your copy, not just the dev team's.
+### 4. Get the data
 
-### 5. Run the application
+**(a) From the submission zip.** The data is already included in
+`data/movies.db` and `assets/posters/`. Only check it:
 
-With the virtual environment activated, always run the app as a module from the project root — never by double-clicking `main.py` or using an editor's "Run" button directly on the file:
+```bash
+python -m src.dataset_packaging verify
+```
+
+**(b) From a clone of the repository.** Download the data package from
+[Google Drive](https://drive.google.com/file/d/1OgsTW6xeWG3QwqhKSVCisDgc-ZAeax5q/view?usp=sharing).
+The browser saves it in your Downloads folder, so first **move it to the
+project root** (the folder that contains `README.md`), then extract it
+there. Replace `~/Downloads` with your browser's download folder if it is
+different (for example `~/Descargas` on a Debian system in Spanish):
+
+```bash
+mv ~/Downloads/moviematch-data-ml-32m.zip .
+python -m zipfile -e moviematch-data-ml-32m.zip .
+python -m src.dataset_packaging verify
+```
+
+The archive already contains the `data/` and `assets/posters/` folders, so
+no files need to be moved. If you extract it with a file manager instead
+(for example "Extract All" on Windows), make sure it does not create an
+extra `moviematch-data-ml-32m/` folder: `movies.db` must end up at
+`data/movies.db`.
+
+In both cases `verify` must print:
+
+```
+[PASS] manifest_verification: Local assets match the committed manifest.
+```
+
+If it fails, download and extract the package again.
+`python -m src.dataset_packaging validate` gives a full per-check report
+(row counts, TMDB mapping, poster files, ...).
+
+## Running the app
+
+With the virtual environment active, from the project root:
 
 ```bash
 python -m src.main
 ```
 
-**Why:** running `main.py` directly by file path makes Python treat `src/` as the root for imports instead of the project root, causing `No module named 'src'`. Running it as a module (`-m src.main`) keeps the project root as the import root, matching the absolute `src.…` imports used throughout the codebase.
+Always run it as a module (`-m src.main`). Running `src/main.py` by file path
+(double-clicking it, or an editor's "Run" button on the file) makes Python
+treat `src/` as the import root and fails with `No module named 'src'`.
 
-The application currently opens to the login interface. New users can navigate to the registration interface to create an account and then return to the login screen.
+## First use
 
-### Troubleshooting
+The data package has **no user accounts**, so no login is provided:
+
+1. On the login screen, click **Create Account** and register.
+2. Log in with that account.
+3. Choose at least one favorite genre and click **Continue**.
+4. Rate at least 5 movies and click **Finish**.
+5. You land on the catalog. **Recommendations** opens your personalized list,
+   and **My Account** has Log Out and Delete Account.
+
+Accounts, ratings and the watchlist are saved in `data/movies.db`, so they
+are still there after closing and reopening the app.
+
+## Running the tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+With a coverage report:
+
+```bash
+python -m pytest -q --cov=src
+```
+
+The tests use temporary databases and never change `data/movies.db`. A few
+tests also check the real catalog; they are skipped when `data/movies.db` is
+not present.
+
+## Known limitations
+
+- **Onboarding requires rating 5 movies**, even if the user has not seen
+  them: there is no "haven't seen it" option. **Browse Catalog / Finish
+  Later** lets the user leave, but onboarding stays incomplete until 5
+  movies are rated.
+- **Recommendations only use genres.** With 18 genres, many movies have the
+  same genre combination and the same score. Ties go to the movie with more
+  MovieLens ratings, so the list leans toward popular movies.
+- **Low ratings never count against a genre.** A low rating gives its genres
+  less weight in your profile, but it never pushes them away.
+- **Only movies with at least 50 MovieLens ratings are recommended** (about
+  16,000 of the 87,585 movies). Every movie can still be found in the catalog
+  and rated.
+- **The catalog is a fixed offline snapshot** of MovieLens ml-32m and TMDB.
+  New movies, posters or synopses only arrive by rebuilding the data package.
+- The onboarding genre list and the catalog genre filter also show `IMAX` and
+  `(no genres listed)`, which are MovieLens tags, not real genres. The
+  recommendation engine ignores them.
+
+## Troubleshooting
 
 **`python` isn't found in Git Bash, even with the venv activated**
 
-The terminal may be falling back to the Windows Store alias instead of using the venv's Python. Re-activating the venv fixes this by putting the venv's own `python.exe` first in `PATH`:
+The terminal may be falling back to the Windows Store alias instead of using
+the venv's Python. Re-activating the venv fixes this by putting the venv's
+own `python.exe` first in `PATH`:
 
 ```bash
 source .venv/Scripts/activate
 ```
 
-**`pip install` fails on a package with a DLL load error**
+**A package fails to import with a DLL load error (Windows)**
 
-This is usually a corrupted partial download from an unstable connection, not a real security block. Retry with a clean, forced reinstall:
+If the message is `An Application Control policy has blocked this file`
+(for example `DLL load failed while importing sip`), Windows **Smart App
+Control** is blocking PyQt6's unsigned DLL, and neither the app nor the GUI
+tests can start. Reinstalling does not help: turn it off in
+**Windows Security → App & browser control → Smart App Control settings**.
+On some Windows versions it cannot be turned back on without resetting
+Windows.
+
+Any other DLL load error is usually a corrupted partial download from an
+unstable connection. Retry with a clean, forced reinstall:
 
 ```bash
 pip install --force-reinstall --no-cache-dir <package>
 ```
 
-### Regenerating the dataset (maintainers only)
+**The app does not open a window on Debian (`xcb` plugin error)**
 
-Most contributors don't need this — see "4. Get the dataset assets" above instead. This is only for rebuilding `data/movies.db` and `assets/posters/` from scratch (e.g. after a change to the MovieLens/TMDB pipeline); it is not required to run the app.
-
-Regenerating also requires a TMDB API read access token. Copy `.env.example` to `.env` at the project root and fill in `TMDB_READ_TOKEN` with your own token. `.env` is gitignored and must never be committed. This token is only used by the one-time regeneration scripts — the app itself never calls TMDB at runtime.
-
-Download the **ml-32m** dataset from [grouplens.org/datasets/movielens/32m](https://grouplens.org/datasets/movielens/32m/) and extract it into `data/ml-32m/`.
-
-> **Warning:** the zip often double-nests into `data/ml-32m/ml-32m/`. After extracting, make sure `movies.csv`, `ratings.csv`, `links.csv`, and `tags.csv` end up directly inside `data/ml-32m/` — not in a nested `ml-32m/ml-32m/` subfolder — or the app won't find them.
-
-## Testing
-
-Automated tests are implemented using pytest.
-
-Run the complete test suite from the project root directory:
+Install the missing Qt dependency from [step 2](#2-install-system-packages-debian-only):
 
 ```bash
-python -m pytest
+sudo apt install -y libxcb-cursor0
 ```
 
-The current authentication tests verify functionality including:
+## Maintainers: rebuilding and packaging the data
 
-- SQLite database and user table creation
-- User creation and retrieval
-- User registration
-- Duplicate username rejection
-- Username and password validation
-- Successful login
-- Incorrect password rejection
-- Unknown user rejection
+Most users don't need this. It is only for rebuilding `data/movies.db` and
+`assets/posters/` from scratch (for example, after a change to the
+MovieLens/TMDB pipeline), or for creating a new data package.
 
-## Current Implementation Status
+### Regenerating the dataset
 
-The project is under active development.
+Regenerating requires a TMDB API read access token. Copy `.env.example` to
+`.env` at the project root and fill in `TMDB_READ_TOKEN` with your own token.
+`.env` is gitignored and must never be committed. This token is only used by
+the one-time regeneration scripts; the app itself never calls TMDB.
 
-Currently implemented functionality includes user registration and login, password hashing and salting, SQLite user persistence, authentication validation, exception handling, and PyQt6 navigation between the login and registration interfaces.
+Download the **ml-32m** dataset from
+[grouplens.org/datasets/movielens/32m](https://grouplens.org/datasets/movielens/32m/)
+and extract it into `data/ml-32m/`.
 
-Movie catalog, rating, watchlist, and recommendation functionality will be integrated as development continues.
+> **Warning:** the zip often double-nests into `data/ml-32m/ml-32m/`. After
+> extracting, make sure `movies.csv`, `ratings.csv`, `links.csv`, and
+> `tags.csv` end up directly inside `data/ml-32m/`, not in a nested
+> `ml-32m/ml-32m/` subfolder.
 
-## Data Sources and Acknowledgments
+### Creating the data package
 
-This project uses the [MovieLens ml-32m](https://grouplens.org/datasets/movielens/32m/) dataset, provided by GroupLens Research. Please cite:
+```bash
+python -m src.dataset_packaging package
+```
+
+This validates the data first and stops if any check fails. Then it:
+
+- writes `data/dist/moviematch-data-ml-32m.zip`;
+- rewrites `data/manifest.json`, the only data file kept in git.
+
+The packaged `movies.db` is a copy with all personal data removed: accounts,
+ratings, watchlists and favorite genres. Your own `data/movies.db` is not
+changed. The zip, `movies.db` and the posters are gitignored and must never
+be committed.
+
+## Data sources and acknowledgments
+
+This project uses the [MovieLens ml-32m](https://grouplens.org/datasets/movielens/32m/)
+dataset, provided by GroupLens Research. Please cite:
 
 > F. Maxwell Harper and Joseph A. Konstan. 2015. The MovieLens Datasets: History and Context. ACM Transactions on Interactive Intelligent Systems (TiiS) 5, 4: 19:1–19:19.
 
