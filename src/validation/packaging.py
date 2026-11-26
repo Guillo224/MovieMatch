@@ -24,7 +24,11 @@ from pathlib import Path
 
 from src.validation.checks import CheckResult, DEFAULT_RATING_COUNT_THRESHOLD
 
-_PERSONAL_DATA_TABLES = ("ratings", "watchlist", "users")
+# Every table that holds account data, emptied in the catalog-only copy.
+# Children first, users last. foreign_keys is also turned on for that copy,
+# so ON DELETE CASCADE still empties a table added later that references
+# users, even before someone remembers to list it here.
+_PERSONAL_DATA_TABLES = ("ratings", "watchlist", "user_favorite_genres", "users")
 
 # (table, ORDER BY clause) - fixed processing order and fixed row order, so
 # the same catalog content always hashes to the same value. Every catalog
@@ -182,7 +186,7 @@ class ManifestBuilder:
 
 def create_catalog_only_copy(source_db_path: Path, dest_path: Path) -> None:
     """Copies the SQLite file with personal data (accounts, ratings,
-    watchlist) stripped from the copy. The distributed asset is the shared
+    watchlist, favorite genres) stripped from the copy. The distributed asset is the shared
     MovieLens/TMDB catalog - never whatever test accounts a developer's own
     local database happens to have accumulated."""
     source_db_path = Path(source_db_path)
@@ -192,6 +196,9 @@ def create_catalog_only_copy(source_db_path: Path, dest_path: Path) -> None:
 
     connection = sqlite3.connect(dest_path)
     try:
+        # Off by default in SQLite, per connection: without it, deleting
+        # users would leave the rows of its child tables behind.
+        connection.execute("PRAGMA foreign_keys = ON")
         for table in _PERSONAL_DATA_TABLES:
             connection.execute(f"DELETE FROM {table}")
         connection.commit()
