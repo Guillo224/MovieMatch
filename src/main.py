@@ -2,6 +2,7 @@ import os
 import sys
 from pathlib import Path
 
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 
 from src.database.user_repository import UserRepository
@@ -30,8 +31,25 @@ from src.ui.movie_rating_onboarding_window import (
     MovieRatingOnboardingWindow,
 )
 
+APP_ICON_PATH = Path(__file__).resolve().parent.parent / "assets" / "app_logo.jpg"
+WINDOWS_APP_ID = "coen3410.moviematch"
+
+
+def set_windows_app_id():
+    """Give the process its own taskbar identity so Windows shows the
+    app icon instead of the Python interpreter's icon."""
+    if sys.platform == "win32":
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            WINDOWS_APP_ID
+        )
+
+
 def main():
+    set_windows_app_id()
     app = QApplication(sys.argv)
+    app.setWindowIcon(QIcon(str(APP_ICON_PATH)))
 
     # Locate the external MovieLens dataset.
     dataset_root = Path(
