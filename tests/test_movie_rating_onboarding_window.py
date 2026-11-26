@@ -1,6 +1,8 @@
 from PyQt6.QtCore import Qt
+from PyQt6.QtTest import QTest
 
 from src.models.movie import Movie
+from src.ui.movie_card import MovieCard
 from src.ui.movie_rating_onboarding_window import (
     MovieRatingOnboardingWindow,
 )
@@ -123,6 +125,28 @@ def test_browse_catalog_without_completing_onboarding(qtbot):
 
     assert window.get_selected_ratings() == {}
     assert not window.continue_button.isEnabled()
+
+
+def test_keyboard_activates_onboarding_browse(qtbot):
+    window = create_window(qtbot)
+    window.show()
+    emitted = []
+    window.browse_requested.connect(lambda: emitted.append(True))
+    window.browse_button.setFocus()
+    QTest.keyClick(window.browse_button, Qt.Key.Key_Space)
+    assert emitted == [True]
+    assert window.rating_combos[1].accessibleName() == "Your rating for Toy Story"
+
+
+def test_rating_onboarding_tab_traverses_card_controls(qtbot):
+    window = create_window(qtbot)
+    window.show()
+    card = window.movie_scroll_area.findChildren(MovieCard)[0]
+    qtbot.waitUntil(card.hasFocus)
+    qtbot.keyClick(card, Qt.Key.Key_Tab)
+    assert window.rating_combos[1].hasFocus()
+    qtbot.keyClick(window.rating_combos[1], Qt.Key.Key_Backtab)
+    assert card.hasFocus()
 
     with qtbot.waitSignal(
         window.browse_requested,

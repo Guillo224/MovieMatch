@@ -2,7 +2,7 @@
 # The Catalog window from main has its own tests in test_catalog_window.py.
 
 import os
-
+from unittest.mock import Mock, call
 # "offscreen" lets Qt build windows without a real screen, so these tests
 # also run in the GitLab CI. Must be set before Qt starts.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -13,13 +13,13 @@ import pytest
 QtWidgets = pytest.importorskip("PyQt6.QtWidgets")
 
 from db.db_init import get_connection
-from src.database.errors import DatabaseConnectionError
 from src.database.movie_repository import MovieRepository
 from src.database.rating_repository import RatingRepository
 from src.database.user_repository import UserRepository
 from src.database.watchlist_repository import WatchlistRepository
 from src.models.movie import Movie
 from src.services.catalog_service import CatalogService
+from src.services.errors import MovieNotFoundError, ServiceError
 from src.services.rating_service import RatingService
 from src.services.watchlist_service import WatchlistService
 from src.ui.movie_detail_window import MovieDetailWindow
@@ -66,7 +66,12 @@ class BrokenService:
     # Stands in for CatalogService when the database can't be reached.
     # The window can't tell the difference, thanks to dependency injection.
     def get_movie_details(self, movie_id):
-        raise DatabaseConnectionError("The database is not available right now.")
+        raise ServiceError("The database is not available right now.")
+
+
+class MissingMovieService:
+    def get_movie_details(self, movie_id):
+        raise MovieNotFoundError(f"Movie {movie_id} was not found.")
 
 
 def test_detail_window_shows_every_field(app, service):
@@ -92,11 +97,41 @@ def test_detail_window_handles_missing_cast_and_synopsis(app, service):
     detail.close()
 
 
-def test_detail_window_warns_when_movie_does_not_exist(app, service, messages):
+def test_detail_window_warns_when_movie_does_not_exist(
+    app, service, messages
+):
     detail = MovieDetailWindow(service)
     detail.show_movie(999)
 
-    assert messages == [("Movie not found", "Movie 999 was not found.")]
+    assert messages == [
+        ("Movie not found", "Movie 999 was not found.")
+    ]
+    assert not detail.isVisible()
+
+    detail.close()
+
+
+def test_detail_window_handles_movie_not_found_service_error(
+    app, qtbot, monkeypatch
+):
+    warning = Mock()
+    critical = Mock()
+
+    monkeypatch.setattr(QtWidgets.QMessageBox, "warning", warning)
+    monkeypatch.setattr(QtWidgets.QMessageBox, "critical", critical)
+
+    detail = MovieDetailWindow(MissingMovieService())
+    qtbot.addWidget(detail)
+
+    detail.show_movie(999)
+
+    warning.assert_called_once_with(
+        detail,
+        "Movie not found",
+        "Movie 999 was not found.",
+    )
+    critical.assert_not_called()
+
     assert not detail.isVisible()
 
 
@@ -226,7 +261,123 @@ def test_rating_choices_use_half_star_scale(app, service, tmp_path, user_id):
 
     detail.close()
 
-def test_controls_are_disabled_without_a_user(app, service, tmp_path, user_id):
+def test_keyboard_rating_and_escape(app, service, tmp_path, user_id, qtbot):
+    from PyQt6.QtCore import Qt
+
+    detail = make_window(service, tmp_path / "test_movies.db", user_id)
+    detail.show_movie(1)
+    detail.rating_combo.setFocus()
+    qtbot.keyClick(detail.rating_combo, Qt.Key.Key_5)
+    qtbot.keyClick(detail.rating_combo, Qt.Key.Key_Return)
+    assert detail.rating_combo.currentData() == 5.0
+    qtbot.keyClick(detail.rating_combo, Qt.Key.Key_Tab)
+    qtbot.keyClick(detail.rate_button, Qt.Key.Key_Return)
+    assert RatingRepository(tmp_path / "test_movies.db").get_rating(
+        user_id, 1
+    ).rating == 5.0
+    detail.setFocus()
+    qtbot.keyClick(detail, Qt.Key.Key_Escape)
+    assert not detail.isVisible()
+
+
+def test_watchlist_accessible_name_tracks_add_remove_and_disabled_state(
+    app, service, tmp_path, user_id
+):
+    detail = make_window(service, tmp_path / "test_movies.db", user_id)
+    detail.show_movie(1)
+    assert detail.watchlist_button.accessibleName() == "Add to Watchlist"
+    detail._toggle_watchlist()
+    assert detail.watchlist_button.accessibleName() == "Remove from Watchlist"
+    detail._toggle_watchlist()
+    assert detail.watchlist_button.accessibleName() == "Add to Watchlist"
+    detail.set_user(None)
+    assert not detail.watchlist_button.isEnabled()
+    assert detail.watchlist_button.accessibleName() == "Add to Watchlist"
+    detail.close()
+
+
+def test_details_tab_and_shift_tab_traversal(app, service, tmp_path, user_id, qtbot):
+    from PyQt6.QtCore import Qt
+
+    detail = make_window(service, tmp_path / "test_movies.db", user_id)
+    qtbot.addWidget(detail)
+    detail.show_movie(1)
+    detail.activateWindow()
+    detail.rating_combo.setFocus(Qt.FocusReason.OtherFocusReason)
+    qtbot.wait(50)
+    qtbot.waitUntil(detail.rating_combo.hasFocus)
+    qtbot.keyClick(detail.rating_combo, Qt.Key.Key_Tab)
+    assert detail.rate_button.hasFocus()
+    qtbot.keyClick(detail.rate_button, Qt.Key.Key_Backtab)
+    assert detail.rating_combo.hasFocus()
+    detail.set_user(None)
+    detail.rating_combo.setFocus()
+    qtbot.keyClick(detail.rating_combo, Qt.Key.Key_Tab)
+    assert not detail.rate_button.hasFocus()
+    assert not detail.watchlist_button.hasFocus()
+    detail.close()
+
+
+def test_details_buttons_and_similar_cards_are_keyboard_accessible(app, service, qtbot):
+    from types import SimpleNamespace
+    from PyQt6.QtCore import Qt
+
+    class Similar:
+        def get_similar_movies(self, movie_id, n):
+            return [SimpleNamespace(movie=Movie(8, "Similar", 2020))]
+
+    detail = MovieDetailWindow(service, recommendation_service=Similar())
+    detail.show_movie(1)
+    qtbot.waitUntil(lambda: len(detail.similar_navigator.cards) == 1)
+    card = detail.similar_navigator.cards[0]
+    detail.similar_navigator.focus_card(0)
+    qtbot.waitUntil(card.hasFocus)
+    selected = []
+    card.movie_selected.connect(selected.append)
+    qtbot.keyClick(card, Qt.Key.Key_Return)
+    assert selected == [8]
+    assert detail.rate_button.accessibleName() == "Rate movie"
+    detail.wait_for_workers()
+    detail.close()
+
+
+def test_similar_carousel_uses_horizontal_keys_and_cleans_up_on_refresh(
+    app, service, qtbot
+):
+    from types import SimpleNamespace
+    from PyQt6.QtCore import Qt
+
+    class Similar:
+        def get_similar_movies(self, movie_id, n):
+            return [
+                SimpleNamespace(movie=Movie(movie_id * 10 + i, f"Similar {i}", 2020))
+                for i in range(3)
+            ]
+
+    detail = MovieDetailWindow(service, recommendation_service=Similar())
+    qtbot.addWidget(detail)
+    detail.show_movie(1)
+    qtbot.waitUntil(lambda: len(detail.similar_navigator.cards) == 3)
+    first_cards = list(detail.similar_navigator.cards)
+    assert detail.similar_navigator.orientation == "horizontal"
+    detail.similar_navigator.focus_card(0)
+    qtbot.keyClick(first_cards[0], Qt.Key.Key_Right)
+    assert first_cards[1].hasFocus()
+    qtbot.keyClick(first_cards[1], Qt.Key.Key_Left)
+    assert first_cards[0].hasFocus()
+
+    detail.show_movie(2)
+    assert detail.similar_navigator.cards == []
+    qtbot.waitUntil(lambda: len(detail.similar_navigator.cards) == 3)
+    assert [card.movie.movie_id for card in detail.similar_navigator.cards] == [
+        20, 21, 22
+    ]
+    detail.wait_for_workers()
+    detail.close()
+
+def test_controls_are_disabled_without_a_user(app, service, tmp_path, user_id, qtbot):
+    from PyQt6.QtCore import Qt
+
     detail = make_window(service, tmp_path / "test_movies.db", user_id)
     detail.set_user(None)
     detail.show_movie(1)
@@ -234,6 +385,15 @@ def test_controls_are_disabled_without_a_user(app, service, tmp_path, user_id):
     assert not detail.rate_button.isEnabled()
     assert not detail.watchlist_button.isEnabled()
     assert detail.user_rating_label.text() == "Log in to rate this movie."
+    detail.rating_combo.setCurrentIndex(detail.rating_combo.findData(4.0))
+    qtbot.keyClick(detail.rate_button, Qt.Key.Key_Return)
+    qtbot.keyClick(detail.watchlist_button, Qt.Key.Key_Space)
+    assert RatingRepository(tmp_path / "test_movies.db").get_rating(
+        user_id, 1
+    ) is None
+    assert not WatchlistRepository(tmp_path / "test_movies.db").is_in_watchlist(
+        user_id, 1
+    )
 
     detail.close()
 
@@ -732,3 +892,186 @@ def test_carousel_scrolls_when_wheel_is_over_movie_card(
         detail.wait_for_workers()
         detail.close()
 
+
+# ---------- service exception boundary tests ----------
+
+
+@pytest.fixture
+def error_window(app, service, qtbot, monkeypatch):
+    ratings = Mock(spec=RatingService)
+    watchlist = Mock(spec=WatchlistService)
+
+    ratings.get_rating.return_value = None
+    watchlist.is_in_watchlist.return_value = False
+
+    critical = Mock()
+    warning = Mock()
+
+    monkeypatch.setattr(
+        QtWidgets.QMessageBox, "critical", critical
+    )
+    monkeypatch.setattr(
+        QtWidgets.QMessageBox, "warning", warning
+    )
+
+    detail = MovieDetailWindow(
+        service,
+        rating_service=ratings,
+        watchlist_service=watchlist,
+    )
+
+    qtbot.addWidget(detail)
+    detail.set_user(1)
+    detail.show_movie(1)
+
+    # Verify that initial loading succeeded.
+    critical.assert_not_called()
+    warning.assert_not_called()
+
+    # Isolate subsequent operations from initial loading.
+    ratings.reset_mock()
+    watchlist.reset_mock()
+
+    yield detail, ratings, watchlist, critical, warning
+
+    detail.close()
+
+def test_detail_handles_current_rating_load_failure(error_window):
+    detail, ratings, watchlist, critical, warning = error_window
+
+    ratings.get_rating.side_effect = ServiceError(
+        "Rating storage unavailable."
+    )
+
+    detail._refresh_user_controls()
+
+    ratings.get_rating.assert_called_once_with(1, 1)
+    watchlist.is_in_watchlist.assert_not_called()
+
+    critical.assert_called_once_with(
+        detail,
+        "Could not load your data",
+        "Rating storage unavailable.",
+    )
+    warning.assert_not_called()
+
+
+def test_detail_handles_watchlist_state_load_failure(error_window):
+    detail, ratings, watchlist, critical, warning = error_window
+
+    watchlist.is_in_watchlist.side_effect = ServiceError(
+        "Watchlist storage unavailable."
+    )
+
+    detail._refresh_user_controls()
+
+    ratings.get_rating.assert_called_once_with(1, 1)
+    watchlist.is_in_watchlist.assert_called_once_with(1, 1)
+
+    critical.assert_called_once_with(
+        detail,
+        "Could not load your data",
+        "Watchlist storage unavailable.",
+    )
+    warning.assert_not_called()
+
+
+def test_detail_handles_rating_save_failure(error_window):
+    detail, ratings, watchlist, critical, warning = error_window
+
+    ratings.rate_movie.side_effect = ServiceError(
+        "Unable to save rating."
+    )
+    previous_label = detail.user_rating_label.text()
+
+    pick_rating(detail, 3.5)
+
+    ratings.rate_movie.assert_called_once_with(1, 1, 3.5)
+    ratings.get_rating.assert_not_called()
+
+    critical.assert_called_once_with(
+        detail,
+        "Could not save your rating",
+        "Unable to save rating.",
+    )
+    warning.assert_not_called()
+    assert detail.user_rating_label.text() == previous_label
+
+
+def test_detail_handles_rating_refresh_failure_after_save(error_window):
+    detail, ratings, watchlist, critical, warning = error_window
+
+    ratings.get_rating.side_effect = ServiceError(
+        "Unable to refresh rating."
+    )
+    previous_label = detail.user_rating_label.text()
+
+    pick_rating(detail, 4.5)
+
+    ratings.rate_movie.assert_called_once_with(1, 1, 4.5)
+    ratings.get_rating.assert_called_once_with(1, 1)
+    assert ratings.method_calls == [
+        call.rate_movie(1, 1, 4.5),
+        call.get_rating(1, 1),
+    ]
+
+    critical.assert_called_once_with(
+        detail,
+        "Could not load your data",
+        "Unable to refresh rating.",
+    )
+    warning.assert_not_called()
+    assert detail.user_rating_label.text() == previous_label
+
+
+def test_detail_handles_watchlist_toggle_failure(error_window):
+    detail, ratings, watchlist, critical, warning = error_window
+
+    watchlist.toggle.side_effect = ServiceError(
+        "Unable to update watchlist."
+    )
+    previous_text = detail.watchlist_button.text()
+
+    detail.watchlist_button.click()
+
+    watchlist.toggle.assert_called_once_with(1, 1)
+    watchlist.is_in_watchlist.assert_not_called()
+
+    critical.assert_called_once_with(
+        detail,
+        "Could not update your watchlist",
+        "Unable to update watchlist.",
+    )
+    warning.assert_not_called()
+    assert detail.watchlist_button.text() == previous_text
+    assert detail.watchlist_button.accessibleName() == previous_text
+
+
+def test_detail_handles_watchlist_refresh_failure_after_toggle(
+    error_window
+):
+    detail, ratings, watchlist, critical, warning = error_window
+
+    watchlist.toggle.return_value = True
+    watchlist.is_in_watchlist.side_effect = ServiceError(
+        "Unable to refresh watchlist."
+    )
+    previous_text = detail.watchlist_button.text()
+
+    detail.watchlist_button.click()
+
+    watchlist.toggle.assert_called_once_with(1, 1)
+    watchlist.is_in_watchlist.assert_called_once_with(1, 1)
+    assert watchlist.method_calls == [
+        call.toggle(1, 1),
+        call.is_in_watchlist(1, 1),
+    ]
+
+    critical.assert_called_once_with(
+        detail,
+        "Could not update your watchlist",
+        "Unable to refresh watchlist.",
+    )
+    warning.assert_not_called()
+    assert detail.watchlist_button.text() == previous_text
+    assert detail.watchlist_button.accessibleName() == previous_text

@@ -14,7 +14,9 @@ described by its genres. A user's taste is described by the genres of the
 movies they rated. Recommendations are the movies whose genres are most
 similar to that taste, measured with **cosine similarity**.
 
-Only the user's own ratings (`ratings` table) are used for personalization.
+Only the user's own data is used for personalization: their ratings
+(`ratings` table) and, since #35, the favorite genres they picked during
+onboarding (`user_favorite_genres` table).
 `movies.avg_rating`, the MovieLens community average, is used only for display
 in the UI and as a popularity signal on the onboarding screen. It is **not**
 part of the recommendation calculation.
@@ -26,9 +28,9 @@ The engine sits in the business-logic layer. Nothing in this issue touches the G
 | File | Responsibility | Uses the DB? |
 |---|---|---|
 | `src/recommendation/feature_vectors.py` | Genre vocabulary, `FeatureMatrix`, building and validating the vectors | No |
-| `src/recommendation/profile.py` | User profile from a `{movie_id: rating}` dict | No |
+| `src/recommendation/profile.py` | User profile from a `{movie_id: rating}` dict, genre profile from the favorite genres and the blend of both (#35) | No |
 | `src/recommendation/similarity.py` | `cosine_scores()` and `top_n()` ranking | No |
-| `src/services/recommendation_service.py` | Loads the catalog through `MovieRepository` / `RatingRepository`, caches the matrix, returns results | Yes (loading only) |
+| `src/services/recommendation_service.py` | Loads the catalog through `MovieRepository` / `RatingRepository` (and the favorite genres through `FavoriteGenreRepository`, #35), caches the matrix, returns results | Yes (loading only) |
 | `src/models/recommendation.py` | `Recommendation(movie, score)` and `RecommendationResult(personalized, items)` dataclasses returned to the GUI | No |
 
 Only the service reads from the database, and it does so through the existing
@@ -53,30 +55,42 @@ It returns a `RecommendationResult`:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `personalized` | `bool` | `True`: ranked from the user's own ratings (FR-05). `False`: the Popular fallback (FR-08). |
+| `personalized` | `bool` | `True`: ranked from the user's profile: their ratings (FR-05), their favorite genres (FR-08, #35) or both. `False`: the Popular fallback (FR-08). |
 | `items` | `list[Recommendation]` | Best first. Can be shorter than `n` if the catalog runs out. |
 | `items[i].movie` | `Movie` | Everything a card needs: `title`, `release_year`, `poster_path`, `genres`, `avg_rating`, `synopsis`, `cast_names`. |
 | `items[i].score` | `float \| None` | Cosine similarity from 0.0 to 1.0 for personalized results; `None` for Popular. |
 
-**Which mode the user gets.** It follows the M2 design for FR-08: the service
-reads `users.onboarding_complete` from the database on every call.
+**Which mode the user gets (#35).** The service reads `users.onboarding_complete`,
+the saved ratings and the saved favorite genres on every call. Two inputs
+can build the profile:
 
-- `onboarding_complete` is false → Popular: the most-rated eligible movies
-  (`rating_count >= 50`). This path never builds the feature matrix, so it
-  answers right away.
-- `onboarding_complete` is true → personalized.
-- `onboarding_complete` is true, but none of the rated movies can build a
-  profile (all below the threshold or without a valid genre) → Popular, with
-  no error shown.
-- `onboarding_complete` is true, but no personalized movie is left because
-  the user already rated every movie in the matrix → Popular (#20). If that is
-  empty too, the result is `personalized=False` with an empty `items` list.
-- In every mode, movies the user already rated are never returned.
+- **Usable ratings**: only counted once `onboarding_complete` is true (the M2
+  design: onboarding asks for five ratings), and only ratings of movies in the
+  matrix.
+- **Usable favorite genres**: the saved favorites minus `EXCLUDED_GENRES`
+  (`IMAX`, `(no genres listed)`), and only genres that are columns of the
+  matrix. A user who picked only excluded genres has no favorites.
+
+| Usable ratings | Usable favorites | Profile | `personalized` |
+|---|---|---|---|
+| yes | yes | blend of both (see *Favorite genres* below) | `True` |
+| yes | no | ratings only (same as before #35) | `True` |
+| no | yes | favorite genres only | `True` |
+| no | no | none → Popular: the most-rated eligible movies (`rating_count >= 50`) | `False` |
+
+- When onboarding is incomplete and no favorite genre counts, the service goes
+  to Popular **without building the feature matrix**, so it answers right
+  away.
+- If there is a profile but no personalized movie is left because the user
+  already rated every movie in the matrix → Popular (#20). If that is empty
+  too, the result is `personalized=False` with an empty `items` list.
+- In every mode, movies the user already rated are never returned, even when
+  the profile comes only from the favorite genres.
+- A service built without `favorite_genre_repository` (the argument is
+  optional) behaves exactly as before #35: favorites are ignored.
 
 The onboarding flow is in charge of setting `onboarding_complete` (favorite
-genres saved and five distinct movies rated). The service does not count
-ratings or read favorite genres: the profile comes only from saved ratings,
-as described in the M2 design.
+genres saved and five distinct movies rated).
 
 **Errors**, following the project's error contract:
 
@@ -89,9 +103,8 @@ as described in the M2 design.
 
 ```python
 recommendation_service = RecommendationService(
-    movie_repository,
-    rating_repository,
-    user_repository=user_repository,
+    movie_repository, rating_repository, user_repository=user_repository,
+    favorite_genre_repository=favorite_genre_repository,
 )
 ```
 
@@ -265,6 +278,35 @@ to that genre. For example, with Halloween (Horror) 5.0, The Shining (Horror)
 4.5 and Grumpier Old Men (Comedy|Romance) 1.0, Horror is 9.5 / 10.5 ≈ 0.90,
 and Comedy and Romance are 1.0 / 10.5 ≈ 0.10 each.
 
+### Favorite genres (FR-08, #35)
+
+The favorite genres become a **genre profile**: a multi-hot vector over the
+same columns as the matrix (1 for each usable favorite genre, 0 otherwise).
+For example, a user who picked Horror and IMAX gets a 1 in the Horror column
+only.
+
+When the user also has usable ratings, both profiles are **scaled to length
+1 first** and then blended:
+
+```
+profile = (1 − w) × ratings_profile / ‖ratings_profile‖ + w × genre_profile / ‖genre_profile‖
+w = FAVORITE_GENRE_WEIGHT = 0.3   (src/recommendation/profile.py)
+```
+
+- **Why normalize first.** The rating profile is an average of 0/1 vectors
+  and the genre profile is a raw 0/1 vector, so their lengths depend on how
+  many genres each one has. Cosine similarity ignores length, but a weighted
+  sum does not: without normalizing, the same `w` would mean something
+  different for every user.
+- **Why 0.3.** Ratings are concrete evidence of taste, so they keep most of
+  the weight (0.7). The favorites still pull the results toward the genres
+  the user picked: on the sample catalog, a user who rated two family movies
+  and picked Horror gets Horror movies with a positive score, where the
+  ratings alone gave them 0.0.
+- `blend_profiles(..., weight)` accepts any weight from 0.0 (ratings only) to
+  1.0 (favorites only), so the constant can be tuned without touching the
+  service.
+
 ### Similarity and ranking
 
 - **Score** = cosine similarity between the profile and each movie vector. All
@@ -295,6 +337,10 @@ and Comedy and Romance are 1.0 / 10.5 ≈ 0.10 each.
   environment and method are in
   [performance_baseline.md](performance_baseline.md), the reference for #21
   and #29.
+- Scenario **(e)** of the benchmark (#35) measures the blended profile with
+  the matrix cached: about **2.4 ms** median, against about 1.8 ms for (b) in
+  the same run. Scenarios (a)–(d) were not changed, so they stay comparable
+  with the baseline.
 
 ## Known limitations of the prototype
 
@@ -337,6 +383,7 @@ and Comedy and Romance are 1.0 / 10.5 ≈ 0.10 each.
 | `tests/test_recommendation.py` | Weighted profile, cosine scores, rated movies excluded, Horror fan gets Horror movies, tie-breaker, reuse for FR-10 |
 | `tests/test_recommendation_service.py` | End-to-end on a temporary DB, ineligible movies (< 50 ratings) never recommended, onboarding without saved ratings, matrix cached, `get_recommendations` in both modes, NFR-02 timing on the real DB |
 | `tests/test_recommendation_entry_point.py` | `get_recommendations` with mock repositories: mode chosen by `onboarding_complete`, rated movies excluded in every mode, fallback to Popular when no profile can be built or no personalized movie is left (#20), errors |
+| `tests/test_recommendation_favorites.py` | Favorite genres (#35): genre profile, excluded and unknown genres, blend formula and weight, and the decision table of `get_recommendations` (genre-only, ratings-only, blended, excluded-only favorites, Popular fallback, rated movies excluded), plus one end-to-end check on a temporary DB |
 | `tests/test_recommendation_popular.py` | `popular()` with mock repositories: order, no score, threshold, exclusions, no matrix built |
 | `tests/test_recommendation_models.py` | `Recommendation` and `RecommendationResult` defaults |
 

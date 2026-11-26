@@ -16,10 +16,33 @@ class AuthService:
         return password_hash.decode("utf-8")
 
     def _verify_password(self, password: str, password_hash: str) -> bool:
+        """Verify a password without exceeding bcrypt's byte limit."""
+
+        password_bytes = password.encode("utf-8")
+
+        if len(password_bytes) > 72:
+            return False
+
         return bcrypt.checkpw(
-            password.encode("utf-8"),
+            password_bytes,
             password_hash.encode("utf-8"),
         )
+
+    def _validate_password(self, password: str) -> None:
+        """Validate password requirements for registration."""
+
+        if not password:
+            raise ValueError("Password cannot be empty.")
+
+        if len(password) < 8:
+            raise ValueError(
+                "Password must be at least 8 characters long."
+            )
+
+        if len(password.encode("utf-8")) > 72:
+            raise ValueError(
+                "Password cannot exceed 72 bytes."
+            )
 
     def register_user(self, username: str, password: str):
         username = username.strip()
@@ -27,13 +50,11 @@ class AuthService:
         if not username:
             raise ValueError("Username cannot be empty.")
 
-        if not password:
-            raise ValueError("Password cannot be empty.")
+        self._validate_password(password)
 
-        if len(password) < 8:
-            raise ValueError("Password must be at least 8 characters long.")
-
-        existing_user = self.user_repository.get_user_by_username(username)
+        existing_user = (
+            self.user_repository.get_user_by_username(username)
+        )
 
         if existing_user is not None:
             raise ValueError("Username already exists.")

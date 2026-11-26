@@ -2,6 +2,7 @@ import os
 import sys
 from pathlib import Path
 
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 
 from src.database.user_repository import UserRepository
@@ -24,13 +25,31 @@ from src.ui.catalog_window import CatalogWindow
 from src.ui.movie_detail_window import MovieDetailWindow
 from src.ui.onboarding_window import OnboardingWindow
 from src.ui.recommendations_window import RecommendationsWindow
+from src.ui.watchlist_window import WatchlistWindow
 
 from src.ui.movie_rating_onboarding_window import (
     MovieRatingOnboardingWindow,
 )
 
+APP_ICON_PATH = Path(__file__).resolve().parent.parent / "assets" / "app_logo.jpg"
+WINDOWS_APP_ID = "coen3410.moviematch"
+
+
+def set_windows_app_id():
+    """Give the process its own taskbar identity so Windows shows the
+    app icon instead of the Python interpreter's icon."""
+    if sys.platform == "win32":
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            WINDOWS_APP_ID
+        )
+
+
 def main():
+    set_windows_app_id()
     app = QApplication(sys.argv)
+    app.setWindowIcon(QIcon(str(APP_ICON_PATH)))
 
     # Locate the external MovieLens dataset.
     dataset_root = Path(
@@ -59,7 +78,8 @@ def main():
 
     rating_service = RatingService(rating_repository)
     recommendation_service = RecommendationService(
-        movie_repository, rating_repository, user_repository=user_repository
+        movie_repository, rating_repository, user_repository=user_repository,
+        favorite_genre_repository=favorite_genre_repository,
     )
     recommendations_window = RecommendationsWindow(
         recommendation_service, dataset_root=dataset_root
@@ -106,6 +126,7 @@ def main():
 
     # Track the active session and its account window.
     account_window = None
+    watchlist_window = None
     current_user = None
 
     def show_register():
@@ -113,7 +134,7 @@ def main():
         register_window.show()
 
     def show_login():
-        nonlocal account_window, current_user
+        nonlocal account_window, watchlist_window, current_user
 
         # End the session and close authenticated windows.
         current_user = None
@@ -133,6 +154,11 @@ def main():
             account_window.hide()
             account_window.close()
             account_window = None
+
+        if watchlist_window is not None:
+            watchlist_window.hide()
+            watchlist_window.close()
+            watchlist_window = None
 
         register_window.hide()
         login_window.show()
@@ -178,6 +204,9 @@ def main():
         if account_window is not None:
             account_window.hide()
 
+        if watchlist_window is not None:
+            watchlist_window.hide()
+
         login_window.hide()
         register_window.hide()
         onboarding_window.hide()
@@ -200,15 +229,65 @@ def main():
             account_window = AccountWindow(
                 auth_service,
                 current_user,
+                watchlist_service,
+                dataset_root=dataset_root,
             )
 
             account_window.account_deleted.connect(show_login)
             account_window.logout_requested.connect(show_login)
             account_window.back_to_catalog.connect(show_catalog)
+            account_window.movie_selected.connect(detail_window.show_movie)
+            account_window.window_closed.connect(detail_window.hide)
+
+            # Navigate to the complete watchlist.
+            account_window.open_watchlist.connect(
+                show_watchlist
+            )
 
         catalog_window.hide()
         recommendations_window.hide()
+
+        if watchlist_window is not None:
+            watchlist_window.hide()
+
+        account_window.refresh_watchlist_preview()
         account_window.show()
+        account_window.raise_()
+        account_window.activateWindow()
+
+    def show_watchlist():
+        nonlocal watchlist_window
+
+        if current_user is None:
+            show_login()
+            return
+
+        # Create the full watchlist once per authenticated session.
+        if watchlist_window is None:
+            watchlist_window = WatchlistWindow(
+                watchlist_service,
+                current_user.user_id,
+                dataset_root=dataset_root,
+            )
+
+            watchlist_window.back_to_account.connect(show_account)
+
+            watchlist_window.movie_selected.connect(detail_window.show_movie)
+
+            watchlist_window.window_closed.connect(detail_window.hide)
+
+        # Hide the Account window before showing the Watchlist.
+        if account_window is not None:
+            account_window.hide()
+
+        catalog_window.hide()
+        recommendations_window.hide()
+
+        # Reload saved movies whenever the window opens.
+        watchlist_window.refresh_watchlist()
+        watchlist_window.show()
+        watchlist_window.raise_()
+        watchlist_window.activateWindow()
 
     def show_recommendations():
         if current_user is None:
@@ -370,7 +449,6 @@ def main():
         )
         update_finish_button()
 
-
     def save_favorite_genres(genres):
         if current_user is None:
             return
@@ -402,6 +480,8 @@ def main():
         if account_window is not None:
             account_window.close()
 
+        if watchlist_window is not None:
+            watchlist_window.close()
         app.quit()
 
     # Connect authentication and window navigation signals.

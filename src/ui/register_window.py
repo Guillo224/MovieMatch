@@ -1,14 +1,16 @@
+
 from PyQt6.QtWidgets import (
     QWidget,
     QLabel,
     QLineEdit,
-    QPushButton,
     QVBoxLayout,
     QMessageBox,
 )
+from PyQt6.QtCore import pyqtSignal, Qt
 
+from src.ui.password_field import PasswordField
+from src.ui.keyboard_button import KeyboardButton
 from src.services.auth_service import AuthService
-from PyQt6.QtCore import pyqtSignal
 
 
 class RegisterWindow(QWidget):
@@ -25,35 +27,56 @@ class RegisterWindow(QWidget):
         # Username
         self.username_input = QLineEdit()
         self.username_input.setPlaceholderText("Username")
+        self.username_input.setAccessibleName("Username")
 
         # Password
-        self.password_input = QLineEdit()
-        self.password_input.setPlaceholderText("Password")
-        self.password_input.setEchoMode(
-            QLineEdit.EchoMode.Password
+        self.password_input = PasswordField(
+            placeholder="Password"
         )
 
         # Confirm password
-        self.confirm_password_input = QLineEdit()
-        self.confirm_password_input.setPlaceholderText(
-            "Confirm Password"
-        )
-        self.confirm_password_input.setEchoMode(
-            QLineEdit.EchoMode.Password
+        self.confirm_password_input = PasswordField(
+            placeholder="Confirm Password"
         )
 
         # Register button
-        self.register_button = QPushButton("Register")
+        self.register_button = KeyboardButton("Register")
 
         self.register_button.clicked.connect(
             self.handle_registration
         )
 
-        # Login button
-        self.back_button = QPushButton("Back to Login")
-        
+        # Back to login button
+        self.back_button = KeyboardButton("Back to Login")
+
         self.back_button.clicked.connect(
             self.back_to_login.emit
+        )
+
+        # Keyboard navigation between inputs
+        self.username_input.returnPressed.connect(
+            self.password_input.input.setFocus
+        )
+
+        self.password_input.returnPressed.connect(
+            self.confirm_password_input.input.setFocus
+        )
+
+        self.confirm_password_input.returnPressed.connect(
+            self.handle_registration
+        )
+
+        # Password requirements
+        self.password_requirements = QLabel(
+            "Password requirements:\n"
+            "• At least 8 characters\n"
+            "• No more than 72 UTF-8 bytes"
+        )
+
+        self.password_requirements.setWordWrap(True)
+
+        self.password_requirements.setStyleSheet(
+            "font-size: 11px; color: gray;"
         )
 
         # Layout
@@ -62,15 +85,59 @@ class RegisterWindow(QWidget):
         layout.addWidget(QLabel("Create an Account"))
         layout.addWidget(self.username_input)
         layout.addWidget(self.password_input)
+        layout.addWidget(self.password_requirements)
         layout.addWidget(self.confirm_password_input)
         layout.addWidget(self.register_button)
         layout.addWidget(self.back_button)
 
         self.setLayout(layout)
 
+        # Explicit keyboard navigation order
+        self.setTabOrder(
+            self.username_input,
+            self.password_input.input,
+        )
 
-    # ↓ __init__ ENDS HERE
-    # ↓ handle_registration is still inside RegisterWindow
+        self.setTabOrder(
+            self.password_input.input,
+            self.password_input.toggle_button,
+        )
+
+        self.setTabOrder(
+            self.password_input.toggle_button,
+            self.confirm_password_input.input,
+        )
+
+        self.setTabOrder(
+            self.confirm_password_input.input,
+            self.confirm_password_input.toggle_button,
+        )
+
+        self.setTabOrder(
+            self.confirm_password_input.toggle_button,
+            self.register_button,
+        )
+
+        self.setTabOrder(
+            self.register_button,
+            self.back_button,
+        )
+
+    def showEvent(self, event):
+        """Set initial keyboard focus."""
+        super().showEvent(event)
+        self.username_input.setFocus()
+
+    def keyPressEvent(self, event):
+        """Support Escape navigation."""
+        if event.key() == Qt.Key.Key_Escape:
+            if not event.isAutoRepeat():
+                self.back_to_login.emit()
+
+            event.accept()
+            return
+
+        super().keyPressEvent(event)
 
     def handle_registration(self):
         username = self.username_input.text()

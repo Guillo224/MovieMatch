@@ -3,11 +3,12 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication,QLineEdit
 
 from src.ui.catalog_window import CatalogWindow
 from src.ui.account_window import AccountWindow
 from src.services.catalog_service import CatalogService
+from unittest.mock import Mock
 
 
 @pytest.fixture(scope="module")
@@ -48,8 +49,11 @@ def test_account_back_to_catalog_emits_signal(app):
         username = "testuser"
         user_id = 1
 
-    window = AccountWindow(auth_service=None, user=FakeUser())
-
+    window = AccountWindow(
+        auth_service=None,
+        user=FakeUser(),
+        watchlist_service=Mock(),
+    )
     received = []
     window.back_to_catalog.connect(lambda: received.append(True))
 
@@ -65,7 +69,11 @@ def test_account_logout_emits_signal(app):
         username = "testuser"
         user_id = 1
 
-    window = AccountWindow(auth_service=None, user=FakeUser())
+    window = AccountWindow(
+        auth_service=None,
+        user=FakeUser(),
+        watchlist_service=Mock(),
+    )
 
     received = []
     window.logout_requested.connect(lambda: received.append(True))
@@ -75,3 +83,45 @@ def test_account_logout_emits_signal(app):
     assert received == [True]
 
     window.close()
+
+@pytest.mark.parametrize("button_name, signal_name", [
+    ("catalog_button", "back_to_catalog"),
+    ("logout_button", "logout_requested"),
+    ("watchlist_button", "open_watchlist"),
+])
+def test_account_password_cleared_on_navigation(
+    qtbot,
+    button_name,
+    signal_name,
+):
+    class FakeUser:
+        username = "testuser"
+        user_id = 1
+
+    window = AccountWindow(
+        auth_service=Mock(),
+        user=FakeUser(),
+        watchlist_service=Mock(),
+    )
+
+    qtbot.addWidget(window)
+
+    signal = getattr(window, signal_name)
+    button = getattr(window, button_name)
+
+    signal.connect(window.hide)
+
+    window.show()
+
+    window.password_input.setText("password123")
+    window.password_input.toggle_button.setChecked(True)
+
+    button.click()
+
+    assert not window.isVisible()
+    assert window.password_input.text() == ""
+    assert (
+        window.password_input.input.echoMode()
+        == QLineEdit.EchoMode.Password
+    )
+    assert window.password_input.toggle_button.text() == "Show"

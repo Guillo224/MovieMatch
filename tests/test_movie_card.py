@@ -1,0 +1,172 @@
+
+import pytest
+from PyQt6.QtCore import Qt, QEvent
+from PyQt6.QtGui import QKeyEvent
+from PyQt6.QtWidgets import QApplication, QWidget, QVBoxLayout
+
+from src.ui.movie_card import MovieCard
+
+
+def make_movie(movie_id=42):
+    return SimpleNamespace(
+        movie_id=movie_id,
+        title=f"Movie {movie_id}",
+        release_year=2020,
+        genres=["Action", "Drama"],
+        avg_rating=4.0,
+        poster_path=None,
+    )
+
+
+@pytest.fixture
+def movie_card(qtbot, tmp_path, make_movie):
+    card = MovieCard(
+        movie=make_movie(),
+        dataset_root=tmp_path,
+    )
+
+    qtbot.addWidget(card)
+    card.show()
+
+    return card
+
+
+def test_movie_card_focus_policy(movie_card):
+    assert (
+        movie_card.focusPolicy()
+        == Qt.FocusPolicy.StrongFocus
+    )
+
+
+def test_movie_card_accessible_name(movie_card):
+    assert movie_card.accessibleName() == "Movie 42"
+
+
+def test_movie_card_accessible_description(movie_card):
+    description = movie_card.accessibleDescription()
+
+    assert "Enter" in description
+    assert "Space" in description
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        Qt.Key.Key_Return,
+        Qt.Key.Key_Enter,
+        Qt.Key.Key_Space,
+    ],
+)
+def test_keyboard_selection(movie_card, qtbot, key):
+    with qtbot.waitSignal(
+        movie_card.movie_selected,
+        timeout=1000,
+    ) as blocker:
+        qtbot.keyClick(movie_card, key)
+
+    assert blocker.args == [42]
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        Qt.Key.Key_A,
+        Qt.Key.Key_Escape,
+        Qt.Key.Key_Left,
+        Qt.Key.Key_Right,
+    ],
+)
+def test_unrelated_keys_do_not_select(
+    movie_card,
+    qtbot,
+    key,
+):
+    with qtbot.assertNotEmitted(
+        movie_card.movie_selected
+    ):
+        qtbot.keyClick(movie_card, key)
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        Qt.Key.Key_Return,
+        Qt.Key.Key_Enter,
+        Qt.Key.Key_Space,
+    ],
+)
+def test_auto_repeat_does_not_select(
+    movie_card,
+    qtbot,
+    key,
+):
+    event = QKeyEvent(
+        QEvent.Type.KeyPress,
+        key,
+        Qt.KeyboardModifier.NoModifier,
+        "",
+        True,
+        1,
+    )
+
+    with qtbot.assertNotEmitted(
+        movie_card.movie_selected
+    ):
+        QApplication.sendEvent(movie_card, event)
+
+
+def test_left_click_selects_movie(movie_card, qtbot):
+    with qtbot.waitSignal(
+        movie_card.movie_selected,
+        timeout=1000,
+    ) as blocker:
+        qtbot.mouseClick(
+            movie_card,
+            Qt.MouseButton.LeftButton,
+        )
+
+    assert blocker.args == [42]
+
+
+def test_right_click_does_not_select(movie_card, qtbot):
+    with qtbot.assertNotEmitted(
+        movie_card.movie_selected
+    ):
+        qtbot.mouseClick(
+            movie_card,
+            Qt.MouseButton.RightButton,
+        )
+
+
+def test_movie_card_tab_navigation(qtbot, tmp_path, make_movie):
+    window = QWidget()
+    layout = QVBoxLayout(window)
+
+    first_card = MovieCard(make_movie(1), tmp_path)
+    second_card = MovieCard(make_movie(2), tmp_path)
+
+    layout.addWidget(first_card)
+    layout.addWidget(second_card)
+
+    qtbot.addWidget(window)
+    window.show()
+    window.activateWindow()
+
+    first_card.setFocus()
+
+    qtbot.waitUntil(
+        lambda: first_card.hasFocus(),
+        timeout=2000,
+    )
+
+    qtbot.keyClick(first_card, Qt.Key.Key_Tab)
+
+    assert second_card.hasFocus()
+
+    qtbot.keyClick(
+        second_card,
+        Qt.Key.Key_Tab,
+        modifier=Qt.KeyboardModifier.ShiftModifier,
+    )
+
+    assert first_card.hasFocus()

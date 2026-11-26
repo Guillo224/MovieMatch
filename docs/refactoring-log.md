@@ -26,6 +26,10 @@ refactoring as it happens:
 | Extract Method (#24) | `src/ui/movie_detail_window.py`, `_build_widgets` | Similar-movie widget initialization was inline → extracted into `_build_similar_widgets()` | Mixed Responsibilities | 17 focused tests passed |
 | Extract Method (FR-04) | `src/ui/movie_detail_window.py`, `_build_widgets()` | Replaced the module-level `RATING_CHOICES` list with `_generate_rating_choices()`, separating rating generation from GUI initialization while preserving the half-star scale | Module-level mutable state / Mixed Responsibilities | 17 focused tests passed |
 | Extract Method (#24) | `src/ui/movie_detail_window.py`, `_build_layout()` | Extracted the creation of the More Like This layout section into `_build_similar_layout()` | Mixed Responsibilities | Focused tests passed |
+| Extract Function (Final Integration) | `src/ui/account_window.py`, `clear_watchlist_preview()`; `src/ui/watchlist_window.py`, `clear_movies()`; `src/ui/layout_utils.py`, `clear_layout()` | Duplicated layout-clearing loops in both windows → extracted into a shared `clear_layout()` utility while preserving the original methods and widget deletion behavior | Duplicated Code | 396 passed, 3 skipped, 1 xfailed |
+| Extract Function (Final Integration) | `src/ui/account_window.py`, `refresh_watchlist_preview()`; `src/ui/watchlist_window.py`, `refresh_watchlist()`; `src/ui/movie_card_utils.py`, `create_movie_card()` | Repeated movie card initialization and selection signal connections → extracted into a shared `create_movie_card()` function while preserving each window's display limits | Duplicated Code | 396 passed, 3 skipped, 1 xfailed |
+| Consolidate Duplicate Conditional Fragments (Final Integration) | `src/ui/password_field.py`, `toggle_password_visibility()` | Two conditional branches repeated echo mode, button text, and accessible name updates → consolidated into shared widget operations using conditional values | Duplicated Code | 396 passed, 3 skipped, 1 xfailed |
+| Remove Dead Code (Final Integration) | `src/ui/account_window.py`, imports and `__init__()`; `tests/test_login_navigation.py`, imports | Removed unused `QLineEdit`, `pyqtSignal`, and `Qt` imports, redundant button enabling, and an obsolete Watchlist implementation comment | Dead Code / Redundant Code | 396 passed, 3 skipped, 1 xfailed |
 
 ## Issue #33 - Refactoring of Pablo's earlier issues (#2, #6, #9, #12, #15, #22, #23, #24, #30)
 
@@ -38,3 +42,27 @@ refactoring as it happens:
 | Extract Constant (#33, code from #9) | `src/database/rating_repository.py`: `get_rating`, `get_user_ratings` | Both queries repeated `SELECT user_id, movie_id, rating, rated_at FROM ratings` → one module-level `RATING_SELECT` next to `_row_to_rating` (same style as `MOVIE_SELECT`); each method only adds its own `WHERE` / `ORDER BY` | Duplicated Code | Yes: 362 passed, 1 xfailed |
 | Make value object immutable (#33, code from #9) | `src/models/rating.py`, `Rating` | `@dataclass` → `@dataclass(frozen=True)`. A `Rating` is a value read back from the database and no code or test changes one after creating it (checked with grep), so assigning to a field now raises `FrozenInstanceError` instead of silently changing a copy that is out of sync with the database. Construction and `==` are unchanged | Mutable Objects | Yes: 362 passed, 1 xfailed |
 | Remove redundant comments (#33, code from #2, #9, #12, #22 and #30) | `src/database/errors.py` (exception classes); `src/models/rating.py` and `src/models/movie.py` (module headers); `src/services/catalog_service.py` (header, `search`); `db/schema.sql` (users index); `src/database/user_repository.py`, `get_user_by_username` | File-name headers ("# errors.py python script", "# movies.py python script"), a `rating.py` header that described repository features the model does not have, comments above each exception class that repeated its docstring and the module docstring, issue-history notes ("#Done for issue #12", "*changes done ... (issue #22)", "New changes to schema for issue #30", "# Added change for issue #30") and whitespace-only lines → removed; the two 116-127 character #30 comments in `user_repository.py` → one short comment. Comments that explain *why* (field meanings, dependency injection, `PAGE_SIZE` lookup, NOCASE index, `translate_error` branches) were kept. Teammate lines (e.g. `cast_names` in `movie.py`) untouched | Comments explaining what the code does / outdated comments | Yes: 362 passed, 1 xfailed |
+## Issue #35 - Favorite genres in the recommendation engine (FR-08)
+
+| Name | Location | Before → after | Smell | Tests passed |
+|---|---|---|---|---|
+| Extract Method (#35) | `src/services/recommendation_service.py`, `recommend_from_ratings` | Profile building, `cosine_scores`, `top_n` and `_to_recommendations` all inline → `_rank(profile, n, exclude_ids)` holds the scoring and ranking; `recommend_from_ratings` only builds the rating profile and calls it. Done before the functional change, so the favorite-genre and blended profiles reuse `_rank` instead of copying the same three lines | Duplicated code (would have been) | Yes: 362 passed, 1 xfailed (same as before the change) |
+
+## Phase 2 - Keyboard Navigation
+
+| Name | Location | Before → after | Smell | Tests passed |
+|---|---|---|---|---|
+| Extract Superclass (Keyboard Navigation) | `src/ui/movie_card.py`, `src/ui/styled_widget.py` | Moved generic `paintEvent()` implementation from MovieCard into a reusable StyledWidget superclass while preserving rendering and selection behavior | Potential Duplicated Code | Full regression suite passed before and after refactoring |
+| Reuse Extracted Function (Keyboard Navigation) | `src/ui/catalog_window.py`, `clear_results()`; `src/ui/layout_utils.py` | Replaced duplicated layout-clearing loop with the existing `clear_layout()` utility while preserving navigator cleanup | Duplicated Code | 521 passed |
+| Reuse Extracted Function (Keyboard Navigation) | `src/ui/catalog_window.py`, `search_movies()`; `src/ui/movie_card_utils.py` | Replaced repeated movie card construction and signal connections with `create_movie_card()` while preserving navigator registration | Duplicated Code | 521 passed |
+| Extract Function (Keyboard Navigation) | `tests/conftest.py`, `tests/test_movie_card.py`, `tests/test_movie_list_navigator.py` | Consolidated duplicated movie object construction into a shared `make_movie` factory fixture to ensure consistent test attributes | Duplicated Code | 521 passed |
+| Remove Dead Code (Keyboard Navigation) | `tests/test_catalog_window.py` | Removed unused `Path` and `QPoint` imports and redundant local imports of `Qt`, `Movie`, and `MovieCard` | Dead Code / Redundant Code | 521 passed |
+
+## Phase 2 Functional Keyboard Implementation
+
+The following rows describe feature work, not behavior-preserving refactorings.
+
+| Step | Location | Functional change | Verification |
+|---|---|---|---|
+| 2.4-2.6 | `src/ui/recommendations_window.py`, `src/ui/account_window.py`, `src/ui/watchlist_window.py`, `src/ui/movie_detail_window.py`, `src/ui/movie_list_navigator.py` | Added card navigation to refreshed recommendations, account preview, full watchlist, and similar-movie carousel; carousel uses horizontal arrows while list views remain vertical | 537 passed, 3 skipped, 1 xfailed |
+| 2.4, 2.6-2.8 | `src/ui/movie_detail_window.py`, `src/ui/account_window.py`, `src/ui/watchlist_window.py`, `src/ui/recommendations_window.py`, `src/ui/onboarding_window.py`, `src/ui/movie_rating_onboarding_window.py` | Added keyboard actions, Escape/back handling, initial focus, screen focus order, accessible labels/descriptions, and disabled-state checks while retaining existing signals | 537 passed, 3 skipped, 1 xfailed |
