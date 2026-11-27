@@ -42,14 +42,13 @@ refactoring as it happens:
 | Extract Constant (#33, code from #9) | `src/database/rating_repository.py`: `get_rating`, `get_user_ratings` | Both queries repeated `SELECT user_id, movie_id, rating, rated_at FROM ratings` → one module-level `RATING_SELECT` next to `_row_to_rating` (same style as `MOVIE_SELECT`); each method only adds its own `WHERE` / `ORDER BY` | Duplicated Code | Yes: 362 passed, 1 xfailed |
 | Make value object immutable (#33, code from #9) | `src/models/rating.py`, `Rating` | `@dataclass` → `@dataclass(frozen=True)`. A `Rating` is a value read back from the database and no code or test changes one after creating it (checked with grep), so assigning to a field now raises `FrozenInstanceError` instead of silently changing a copy that is out of sync with the database. Construction and `==` are unchanged | Mutable Objects | Yes: 362 passed, 1 xfailed |
 | Remove redundant comments (#33, code from #2, #9, #12, #22 and #30) | `src/database/errors.py` (exception classes); `src/models/rating.py` and `src/models/movie.py` (module headers); `src/services/catalog_service.py` (header, `search`); `db/schema.sql` (users index); `src/database/user_repository.py`, `get_user_by_username` | File-name headers ("# errors.py python script", "# movies.py python script"), a `rating.py` header that described repository features the model does not have, comments above each exception class that repeated its docstring and the module docstring, issue-history notes ("#Done for issue #12", "*changes done ... (issue #22)", "New changes to schema for issue #30", "# Added change for issue #30") and whitespace-only lines → removed; the two 116-127 character #30 comments in `user_repository.py` → one short comment. Comments that explain *why* (field meanings, dependency injection, `PAGE_SIZE` lookup, NOCASE index, `translate_error` branches) were kept. Teammate lines (e.g. `cast_names` in `movie.py`) untouched | Comments explaining what the code does / outdated comments | Yes: 362 passed, 1 xfailed |
-## Issue #35 - Favorite genres in the recommendation engine (FR-08)
 
+## Issue #35 - Favorite genres in the recommendation engine (FR-08)
 | Name | Location | Before → after | Smell | Tests passed |
 |---|---|---|---|---|
 | Extract Method (#35) | `src/services/recommendation_service.py`, `recommend_from_ratings` | Profile building, `cosine_scores`, `top_n` and `_to_recommendations` all inline → `_rank(profile, n, exclude_ids)` holds the scoring and ranking; `recommend_from_ratings` only builds the rating profile and calls it. Done before the functional change, so the favorite-genre and blended profiles reuse `_rank` instead of copying the same three lines | Duplicated code (would have been) | Yes: 362 passed, 1 xfailed (same as before the change) |
 
 ## Phase 2 - Keyboard Navigation
-
 | Name | Location | Before → after | Smell | Tests passed |
 |---|---|---|---|---|
 | Extract Superclass (Keyboard Navigation) | `src/ui/movie_card.py`, `src/ui/styled_widget.py` | Moved generic `paintEvent()` implementation from MovieCard into a reusable StyledWidget superclass while preserving rendering and selection behavior | Potential Duplicated Code | Full regression suite passed before and after refactoring |
@@ -60,7 +59,6 @@ refactoring as it happens:
 
 
 ## Phase 2 Functional Keyboard Implementation
-
 The following rows describe feature work, not behavior-preserving refactorings.
 
 | Step | Location | Functional change | Verification |
@@ -70,7 +68,66 @@ The following rows describe feature work, not behavior-preserving refactorings.
 
 
 ## Service Exception Boundary Refactoring
-
 | Name | Location | Before → after | Smell | Tests passed |
 |---|---|---|---|---|
 | Extract Context Manager | `src/services/error_handling.py`; `catalog_service.py`, `rating_service.py`, `watchlist_service.py` | Replaced 12 duplicated repository exception handlers with `translate_database_errors()`, supporting specialized exception mappings while preserving messages, exception causes, repository interactions, and return values | Duplicated Code | 641 passed, 3 skipped, 1 xfailed; includes four new utility test cases |
+
+
+## Phase 3 - GUI Redesign
+The GUI redesign introduced structural improvements to reduce
+duplication, separate presentation responsibilities, and improve
+maintainability.
+
+The following changes were completed alongside the GUI redesign.
+Verification results correspond to the completed redesign rather
+than independently recorded full-suite runs for every extraction.
+
+| Name | Location | Before → after | Smell | Tests passed |
+|---|---|---|---|---|
+| Extract Class | `src/ui/auth_brand_panel.py`, `AuthBrandPanel`; `LoginWindow`, `RegisterWindow` | Authentication branding and layout responsibilities → shared branding component used by both authentication windows | Duplicated Code / Mixed Responsibilities | Final regression: 667 passed |
+| Extract Method | `src/ui/movie_card.py`, `MovieCard` | Card construction responsibilities → separate `_build_list_layout()` and `_build_poster_layout()` methods with shared selection and poster-loading behavior | Long Method / Mixed Responsibilities | Final regression: 667 passed |
+| Extract Method | `src/ui/account_window.py`, `AccountWindow` | Account interface construction → dedicated methods for the header, profile, statistics, watchlist preview, and account settings | Long Method / Multiple Responsibilities | Final regression: 667 passed |
+| Extract Method | `src/ui/recommendations_window.py`, `RecommendationsWindow` | Recommendation presentation updates → dedicated `_reset_presentation()` and `_update_presentation()` methods | Mixed Responsibilities | Final regression: 667 passed |
+| Extract Function | `src/ui/window_utils.py`, `switch_window()` | Authentication window transition responsibilities → reusable function for window geometry, visibility, and window-state management | Mixed Responsibilities | Final regression: 667 passed |
+| Centralize Styling / Extract Constant | `src/ui/theme.py`, `apply_theme()` | Distributed presentation settings → centralized stylesheet, palette, typography, colors, and control dimensions | Scattered Styling / Magic Values | Final regression: 667 passed |
+| Remove Dead Code | `tests/test_movie_card.py` | Unused local movie factory → existing shared `make_movie` fixture | Dead Code | Final regression: 667 passed |
+| Parameterize Tests | `tests/test_movie_card.py` | Tests restricted to the default card presentation → shared parameterized tests for list and poster presentations | Potential Duplicated Test Code | Final regression: 667 passed |
+
+## Phase 3 - Functional GUI Implementation
+The following changes represent functional or visual improvements,
+rather than strictly behavior-preserving refactorings.
+
+| Location | Functional change | Verification |
+|---|---|---|
+| `src/ui/login_window.py`, `src/ui/register_window.py` | Redesigned authentication interfaces with shared branding, persistent field labels, and improved window transitions | Full regression passed |
+| `src/ui/catalog_window.py` | Redesigned catalog header, search controls, genre filtering, results, and pagination | Full regression passed |
+| `src/ui/movie_detail_window.py` | Improved movie metadata presentation, poster display, rating controls, watchlist actions, and similar-movie navigation | Full regression passed |
+| `src/ui/recommendations_window.py` | Redesigned recommendation interface with distinct personalized and popular recommendation presentations | Full regression passed |
+| `src/ui/onboarding_window.py`, `src/ui/movie_rating_onboarding_window.py` | Redesigned genre selection and rating onboarding, including progress indicators and keyboard navigation | Full regression passed |
+| `src/ui/movie_card.py`, `src/ui/movie_card_utils.py` | Added poster presentation while retaining list presentation as the default | Full regression passed |
+| `src/ui/account_window.py` | Added personal dashboard, saved-movie statistics, horizontal poster collection, and collapsible account settings | Full regression passed |
+| `src/ui/watchlist_window.py` | Redesigned the full watchlist interface while preserving movie selection and navigation | Full regression passed |
+| `src/ui/account_window.py` | Clears sensitive password input when leaving or collapsing account settings | Full regression passed |
+| `tests/test_movie_card.py`, `tests/test_account_window.py` | Expanded coverage for poster rendering, image fallback, keyboard navigation, account statistics, and settings behavior | 173 targeted tests passed |
+
+### Phase 3 Verification Summary
+- Pre-redesign baseline: 637 passing tests.
+- Final targeted GUI regression: 173 passing tests.
+- Final full regression: 667 passing tests.
+- Net increase: 30 passing test cases.
+- Git whitespace validation: passed.
+
+No database schema changes or additional external dependencies
+were introduced by the GUI redesign.
+
+## Final Integration Verification
+The GUI redesign, service exception boundary refactoring,
+and submission package improvements were successfully integrated.
+
+- Full integrated regression: 672 passing tests.
+- Net increase from the pre-redesign baseline: 35 passing tests.
+- README and refactoring log conflicts successfully resolved.
+- Architecture documentation reconciled.
+- Git whitespace validation: passed.
+
+No unexpected test failures were reported during final integration.

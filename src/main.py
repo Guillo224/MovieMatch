@@ -26,6 +26,8 @@ from src.ui.movie_detail_window import MovieDetailWindow
 from src.ui.onboarding_window import OnboardingWindow
 from src.ui.recommendations_window import RecommendationsWindow
 from src.ui.watchlist_window import WatchlistWindow
+from src.ui.theme import apply_theme
+from src.ui.window_utils import switch_window
 
 from src.ui.movie_rating_onboarding_window import (
     MovieRatingOnboardingWindow,
@@ -48,9 +50,11 @@ def set_windows_app_id():
 
 def main():
     set_windows_app_id()
+
     app = QApplication(sys.argv)
     app.setWindowIcon(QIcon(str(APP_ICON_PATH)))
 
+    apply_theme(app)
     # Locate the external MovieLens dataset.
     dataset_root = Path(
         os.environ.get("MOVIEMATCH_DATA_ROOT", ".")
@@ -130,8 +134,7 @@ def main():
     current_user = None
 
     def show_register():
-        login_window.hide()
-        register_window.show()
+        switch_window(login_window, register_window)
 
     def show_login():
         nonlocal account_window, watchlist_window, current_user
@@ -160,8 +163,11 @@ def main():
             watchlist_window.close()
             watchlist_window = None
 
-        register_window.hide()
-        login_window.show()
+        if register_window.isVisible():
+            switch_window(register_window, login_window)
+        else:
+            register_window.hide()
+            login_window.show()
 
         onboarding_window.hide()
         onboarding_window.reset_selection()

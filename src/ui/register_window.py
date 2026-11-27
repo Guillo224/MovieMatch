@@ -4,10 +4,14 @@ from PyQt6.QtWidgets import (
     QLabel,
     QLineEdit,
     QVBoxLayout,
+    QHBoxLayout,
     QMessageBox,
+    QSizePolicy,
+    QScrollArea,
 )
 from PyQt6.QtCore import pyqtSignal, Qt
 
+from src.ui.auth_brand_panel import AuthBrandPanel
 from src.ui.password_field import PasswordField
 from src.ui.keyboard_button import KeyboardButton
 from src.services.auth_service import AuthService
@@ -21,13 +25,15 @@ class RegisterWindow(QWidget):
 
         self.auth_service = auth_service
 
-        self.setWindowTitle("Create Account")
-        self.setMinimumWidth(350)
+        self.setWindowTitle("MovieMatch — Create Account")
+        self.setProperty("page", True)
+        self.setMinimumSize(760, 480)
 
         # Username
         self.username_input = QLineEdit()
         self.username_input.setPlaceholderText("Username")
         self.username_input.setAccessibleName("Username")
+        self.username_input.setMinimumHeight(44)
 
         # Password
         self.password_input = PasswordField(
@@ -40,7 +46,11 @@ class RegisterWindow(QWidget):
         )
 
         # Register button
-        self.register_button = KeyboardButton("Register")
+        self.register_button = KeyboardButton(
+            "Create Account"
+        )
+        self.register_button.setProperty("role", "primary")
+        self.register_button.setMinimumHeight(44)
 
         self.register_button.clicked.connect(
             self.handle_registration
@@ -48,6 +58,7 @@ class RegisterWindow(QWidget):
 
         # Back to login button
         self.back_button = KeyboardButton("Back to Login")
+        self.back_button.setMinimumHeight(44)
 
         self.back_button.clicked.connect(
             self.back_to_login.emit
@@ -74,23 +85,123 @@ class RegisterWindow(QWidget):
         )
 
         self.password_requirements.setWordWrap(True)
-
-        self.password_requirements.setStyleSheet(
-            "font-size: 11px; color: gray;"
+        self.password_requirements.setProperty(
+            "role", "metadata"
         )
 
-        # Layout
-        layout = QVBoxLayout()
+        # Main split-screen layout
+        main_layout = QHBoxLayout(self)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
 
-        layout.addWidget(QLabel("Create an Account"))
-        layout.addWidget(self.username_input)
-        layout.addWidget(self.password_input)
-        layout.addWidget(self.password_requirements)
-        layout.addWidget(self.confirm_password_input)
-        layout.addWidget(self.register_button)
-        layout.addWidget(self.back_button)
+        # Shared branding panel
+        brand_panel = AuthBrandPanel()
 
-        self.setLayout(layout)
+        # Scrollable authentication area
+        scroll_area = QScrollArea()
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setFocusPolicy(
+            Qt.FocusPolicy.NoFocus
+        )
+        scroll_area.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+
+        auth_area = QWidget()
+        auth_area.setProperty("page", True)
+
+        auth_layout = QVBoxLayout(auth_area)
+        auth_layout.setContentsMargins(32, 32, 32, 32)
+        auth_layout.setSpacing(0)
+
+        # Registration form
+        form = QWidget()
+        form.setMaximumWidth(400)
+        form.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Preferred,
+        )
+
+        form_layout = QVBoxLayout(form)
+        form_layout.setContentsMargins(0, 0, 0, 0)
+        form_layout.setSpacing(12)
+
+        # Form heading
+        title = QLabel("Create an account.")
+        title.setObjectName("authTitle")
+        title.setWordWrap(True)
+
+        subtitle = QLabel(
+            "Find your next favorite movie."
+        )
+        subtitle.setProperty("role", "muted")
+        subtitle.setWordWrap(True)
+
+        form_layout.addWidget(title)
+        form_layout.addWidget(subtitle)
+        form_layout.addSpacing(20)
+
+        # Username field
+        username_label = QLabel("Username")
+        username_label.setObjectName("authFieldLabel")
+        username_label.setBuddy(self.username_input)
+
+        form_layout.addWidget(username_label)
+        form_layout.addWidget(self.username_input)
+        form_layout.addSpacing(8)
+
+        # Password field
+        password_label = QLabel("Password")
+        password_label.setObjectName("authFieldLabel")
+        password_label.setBuddy(self.password_input.input)
+
+        form_layout.addWidget(password_label)
+        form_layout.addWidget(self.password_input)
+        form_layout.addWidget(self.password_requirements)
+        form_layout.addSpacing(8)
+
+        # Confirm password field
+        confirm_label = QLabel("Confirm password")
+        confirm_label.setObjectName("authFieldLabel")
+        confirm_label.setBuddy(
+            self.confirm_password_input.input
+        )
+
+        form_layout.addWidget(confirm_label)
+        form_layout.addWidget(
+            self.confirm_password_input
+        )
+        form_layout.addSpacing(12)
+
+        # Primary action
+        form_layout.addWidget(self.register_button)
+        form_layout.addSpacing(20)
+
+        # Existing account navigation
+        login_label = QLabel(
+            "Already have an account?"
+        )
+        login_label.setProperty("role", "muted")
+        login_label.setAlignment(
+            Qt.AlignmentFlag.AlignCenter
+        )
+
+        form_layout.addWidget(login_label)
+        form_layout.addWidget(self.back_button)
+
+        # Center the form vertically and horizontally
+        auth_layout.addStretch(1)
+        auth_layout.addWidget(
+            form,
+            alignment=Qt.AlignmentFlag.AlignHCenter,
+        )
+        auth_layout.addStretch(1)
+
+        scroll_area.setWidget(auth_area)
+
+        # Same proportions as the login window
+        main_layout.addWidget(brand_panel, 11)
+        main_layout.addWidget(scroll_area, 9)
 
         # Explicit keyboard navigation order
         self.setTabOrder(

@@ -1,7 +1,7 @@
 
 import pytest
 from PyQt6.QtCore import Qt, QEvent
-from PyQt6.QtGui import QKeyEvent
+from PyQt6.QtGui import QKeyEvent, QPixmap, QColor
 from PyQt6.QtWidgets import QApplication, QWidget, QVBoxLayout
 
 from src.ui.movie_card import MovieCard
@@ -18,11 +18,12 @@ def make_movie(movie_id=42):
     )
 
 
-@pytest.fixture
-def movie_card(qtbot, tmp_path, make_movie):
+@pytest.fixture(params=["list", "poster"])
+def movie_card(qtbot, tmp_path, make_movie, request):
     card = MovieCard(
         movie=make_movie(),
         dataset_root=tmp_path,
+        presentation=request.param,
     )
 
     qtbot.addWidget(card)
@@ -137,13 +138,24 @@ def test_right_click_does_not_select(movie_card, qtbot):
             Qt.MouseButton.RightButton,
         )
 
-
-def test_movie_card_tab_navigation(qtbot, tmp_path, make_movie):
+@pytest.mark.parametrize("presentation", ["list", "poster"])
+def test_movie_card_tab_navigation(
+    qtbot, tmp_path, make_movie, presentation
+):
     window = QWidget()
     layout = QVBoxLayout(window)
 
-    first_card = MovieCard(make_movie(1), tmp_path)
-    second_card = MovieCard(make_movie(2), tmp_path)
+    first_card = MovieCard(
+        make_movie(1),
+        tmp_path,
+        presentation=presentation,
+    )
+
+    second_card = MovieCard(
+        make_movie(2),
+        tmp_path,
+        presentation=presentation,
+    )
 
     layout.addWidget(first_card)
     layout.addWidget(second_card)
@@ -170,3 +182,100 @@ def test_movie_card_tab_navigation(qtbot, tmp_path, make_movie):
     )
 
     assert first_card.hasFocus()
+
+
+def test_default_presentation_is_list(
+    qtbot, tmp_path, make_movie
+):
+    card = MovieCard(make_movie(), tmp_path)
+    qtbot.addWidget(card)
+
+    assert card.presentation == "list"
+    assert card.poster_label.width() == 100
+    assert card.poster_label.height() == 150
+
+
+def test_invalid_presentation(tmp_path, make_movie):
+    with pytest.raises(ValueError, match="presentation"):
+        MovieCard(
+            make_movie(),
+            tmp_path,
+            presentation="invalid",
+        )
+
+
+def test_presentation_dimensions(movie_card):
+    if movie_card.presentation == "poster":
+        assert movie_card.width() == 184
+        assert movie_card.height() == 360
+        assert movie_card.poster_label.width() == 160
+        assert movie_card.poster_label.height() == 240
+
+    else:
+        assert movie_card.poster_label.width() == 100
+        assert movie_card.poster_label.height() == 150
+
+
+def test_missing_poster_fallback(movie_card):
+    assert movie_card.poster_label.text() == "No Poster"
+    assert movie_card.poster_label.pixmap().isNull()
+
+
+@pytest.mark.parametrize(
+    "presentation, expected_width, expected_height",
+    [
+        ("list", 100, 150),
+        ("poster", 160, 240),
+    ],
+)
+def test_poster_loading_and_scaling(
+    qtbot,
+    tmp_path,
+    make_movie,
+    presentation,
+    expected_width,
+    expected_height,
+):
+    # Create a temporary poster with a 2:3 aspect ratio.
+    original = QPixmap(400, 600)
+    original.fill(QColor("#F97316"))
+
+    poster_path = tmp_path / "test_poster.png"
+
+    assert original.save(str(poster_path))
+
+    movie = make_movie()
+    movie.poster_path = "test_poster.png"
+
+    card = MovieCard(
+        movie,
+        dataset_root=tmp_path,
+        presentation=presentation,
+    )
+
+    qtbot.addWidget(card)
+
+    pixmap = card.poster_label.pixmap()
+
+    assert not pixmap.isNull()
+    assert pixmap.width() == expected_width
+    assert pixmap.height() == expected_height
+
+
+@pytest.mark.parametrize("presentation", ["list", "poster"])
+def test_nonexistent_poster_file(
+    qtbot, tmp_path, make_movie, presentation
+):
+    movie = make_movie()
+    movie.poster_path = "nonexistent.png"
+
+    card = MovieCard(
+        movie,
+        dataset_root=tmp_path,
+        presentation=presentation,
+    )
+
+    qtbot.addWidget(card)
+
+    assert card.poster_label.text() == "No Poster"
+    assert card.poster_label.pixmap().isNull()

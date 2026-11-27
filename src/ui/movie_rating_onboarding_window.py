@@ -1,5 +1,8 @@
+
 """Movie rating screen for MovieMatch onboarding (FR-08)."""
+
 from pathlib import Path
+
 from PyQt6.QtCore import pyqtSignal, Qt
 from PyQt6.QtWidgets import (
     QWidget,
@@ -8,19 +11,20 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QComboBox,
     QScrollArea,
+    QFrame,
 )
-from src.ui.keyboard_button import KeyboardButton
 
 from src.models.movie import Movie
 from src.services.rating_service import SUPPORTED_RATINGS
 from src.ui.movie_card import MovieCard
+from src.ui.keyboard_button import KeyboardButton
+from src.ui.theme import PRIMARY
+
 
 class MovieRatingOnboardingWindow(QWidget):
     ratings_submitted = pyqtSignal(dict)
     rating_removal_requested = pyqtSignal(int)
-    # FR-08: Notify the application whenever a movie is rated.
     rating_changed = pyqtSignal(int, float)
-    # FR-08: Allow users to browse the catalog
     browse_requested = pyqtSignal()
 
     def __init__(
@@ -32,93 +36,223 @@ class MovieRatingOnboardingWindow(QWidget):
 
         self.movies = movies
         self.rating_combos = {}
-
-        # Store the dataset location before building the UI.
         self.dataset_root = Path(dataset_root)
 
-        self.setWindowTitle("MovieMatch - Rate Movies")
-        self.resize(950, 650)
+        self.setWindowTitle("MovieMatch — Rate Movies")
+        self.setProperty("page", True)
+        self.setMinimumSize(760, 480)
+        self.resize(1100, 750)
+
         self._build_ui()
 
     def _build_ui(self):
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
 
-        title = QLabel("Rate Movies")
-        title.setStyleSheet(
-            "font-size: 22px; font-weight: bold;"
+        # Branded header
+        header = QFrame()
+        header.setObjectName("catalogHeader")
+
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(24, 14, 24, 14)
+
+        brand = QLabel(
+            f'Movie<span style="color: {PRIMARY};">Match</span>'
         )
+        brand.setObjectName("catalogBrand")
+
+        step = QLabel("STEP 02 / 02")
+        step.setObjectName("onboardingStep")
+
+        header_layout.addWidget(brand)
+        header_layout.addStretch(1)
+        header_layout.addWidget(step)
+
+        layout.addWidget(header)
+
+        # Main content
+        content = QWidget()
+        content.setProperty("page", True)
+
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(24, 20, 24, 20)
+        content_layout.setSpacing(12)
+
+        steps = QHBoxLayout()
+        steps.setSpacing(6)
+
+        for _ in range(2):
+            step_indicator = QFrame()
+            step_indicator.setObjectName("stepActive")
+            step_indicator.setFixedHeight(3)
+            steps.addWidget(step_indicator, 1)
+
+        content_layout.addLayout(steps)
+        content_layout.addSpacing(6)
+
+        eyebrow = QLabel("FINE-TUNE YOUR MATCHES")
+        eyebrow.setObjectName("onboardingEyebrow")
+
+        title = QLabel("Rate movies you've watched.")
+        title.setObjectName("onboardingHeading")
+        title.setWordWrap(True)
 
         description = QLabel(
-            "Rate at least five different movies to personalize "
-            "your recommendations."
+            "Rate at least five different movies to "
+            "personalize your recommendations."
         )
+        description.setProperty("role", "muted")
         description.setWordWrap(True)
 
+        content_layout.addWidget(eyebrow)
+        content_layout.addWidget(title)
+        content_layout.addWidget(description)
+
+        # Rating progress panel
+        progress_panel = QFrame()
+        progress_panel.setObjectName("onboardingRatingPanel")
+
+        progress_layout = QVBoxLayout(progress_panel)
+        progress_layout.setContentsMargins(16, 12, 16, 12)
+        progress_layout.setSpacing(6)
+
+        progress_heading = QLabel("Your progress")
+        progress_heading.setProperty("role", "section")
+
         self.progress_label = QLabel("Movies rated: 0 / 5")
+        self.progress_label.setObjectName(
+            "onboardingProgress"
+        )
 
-        layout.addWidget(title)
-        layout.addWidget(description)
-        layout.addWidget(self.progress_label)
+        progress_row = QHBoxLayout()
+        progress_row.addWidget(progress_heading)
+        progress_row.addStretch(1)
+        progress_row.addWidget(self.progress_label)
 
-        # FR-08: Keep the scroll area available so its movie cards
-        # can be updated when the user's favorite genres change.
+        progress_layout.addLayout(progress_row)
+
+        progress_description = QLabel(
+            "Your ratings are saved automatically."
+        )
+        progress_description.setProperty("role", "muted")
+        progress_description.setWordWrap(True)
+
+        progress_layout.addWidget(progress_description)
+
+        content_layout.addWidget(progress_panel)
+
+        # Movie collection
+        collection_heading = QLabel("Movies to rate")
+        collection_heading.setProperty("role", "section")
+
+        content_layout.addWidget(collection_heading)
+
         self.movie_scroll_area = QScrollArea()
         self.movie_scroll_area.setWidgetResizable(True)
-        self.movie_scroll_area.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.movie_scroll_area.setFocusPolicy(
+            Qt.FocusPolicy.NoFocus
+        )
+        self.movie_scroll_area.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
 
-        layout.addWidget(self.movie_scroll_area)
+        content_layout.addWidget(self.movie_scroll_area, 1)
+        layout.addWidget(content, 1)
 
-        # Populate the scroll area with the initial movie list.
-        self.set_movies(self.movies)
+        # Persistent navigation footer
+        footer = QFrame()
+        footer.setProperty("role", "panel")
 
-        # FR-08 (Issue #13): Users cannot finish onboarding
-        # until their genre and rating requirements are satisfied.
+        footer_layout = QHBoxLayout(footer)
+        footer_layout.setContentsMargins(24, 14, 24, 14)
+        footer_layout.setSpacing(12)
+
+        self.browse_button = KeyboardButton(
+            "Browse Catalog / Finish Later"
+        )
+        self.browse_button.setMinimumHeight(44)
+
         self.continue_button = KeyboardButton("Finish")
+        self.continue_button.setProperty("role", "primary")
+        self.continue_button.setMinimumHeight(44)
+        self.continue_button.setMinimumWidth(140)
         self.continue_button.setEnabled(False)
 
-        # FR-08 (Issue #13): Users may leave onboarding
-        # without satisfying the completion requirements.
-        self.browse_button = KeyboardButton("Browse Catalog / Finish Later")
-        layout.addWidget(self.browse_button)
+        footer_layout.addWidget(self.browse_button)
+        footer_layout.addStretch(1)
+        footer_layout.addWidget(self.continue_button)
+
+        layout.addWidget(footer)
 
         self.browse_button.clicked.connect(
             self.browse_requested.emit
         )
 
-        layout.addWidget(self.continue_button)
-        self.setTabOrder(self.movie_scroll_area, self.browse_button)
-        self.setTabOrder(self.browse_button, self.continue_button)
-
         self.continue_button.clicked.connect(
             self._submit_ratings
         )
 
-    def set_movies(self, movies: list[Movie]):
-        """Refresh the movie cards using the provided movie list."""
+        # Populate after all navigation widgets exist.
+        self.set_movies(self.movies)
 
-        # FR-08 (Issue #13): Rebuild the movie cards when the
-        # user's selected favorite genres change.
+    def set_movies(self, movies: list[Movie]):
+        """Refresh movie cards using the provided movie list."""
+
         self.movies = movies
         self.rating_combos = {}
 
         movie_container = QWidget()
+
         movie_layout = QVBoxLayout(movie_container)
+        movie_layout.setContentsMargins(0, 0, 6, 0)
+        movie_layout.setSpacing(10)
+
+        focus_widgets = []
+
+        if not self.movies:
+            empty_label = QLabel(
+                "No movies are available to rate right now."
+            )
+            empty_label.setProperty("role", "muted")
+            empty_label.setWordWrap(True)
+            movie_layout.addWidget(empty_label)
 
         for movie in self.movies:
             row = QHBoxLayout()
+            row.setSpacing(12)
 
-            # Reuse the existing catalog movie card.
             movie_card = MovieCard(
                 movie,
                 dataset_root=self.dataset_root,
             )
 
-            # Rating selector for this movie.
-            rating_combo = QComboBox()
-            rating_combo.setAccessibleName(f"Your rating for {movie.title}")
-            rating_combo.setAccessibleDescription(
-                "Choose a rating from 0.5 to 5.0 stars in half-star increments."
+            # Rating controls
+            rating_panel = QFrame()
+            rating_panel.setObjectName(
+                "onboardingRatingPanel"
             )
+            rating_panel.setFixedWidth(180)
+
+            rating_layout = QVBoxLayout(rating_panel)
+            rating_layout.setContentsMargins(12, 12, 12, 12)
+            rating_layout.setSpacing(8)
+
+            rating_label = QLabel("Your rating:")
+            rating_label.setProperty("role", "muted")
+
+            rating_combo = QComboBox()
+            rating_combo.setMinimumHeight(40)
+            rating_combo.setAccessibleName(
+                f"Your rating for {movie.title}"
+            )
+            rating_combo.setAccessibleDescription(
+                "Choose a rating from 0.5 to 5.0 stars "
+                "in half-star increments."
+            )
+
+            rating_label.setBuddy(rating_combo)
+
             rating_combo.setPlaceholderText("Choose rating")
             rating_combo.setCurrentIndex(-1)
 
@@ -128,39 +262,66 @@ class MovieRatingOnboardingWindow(QWidget):
                     rating,
                 )
 
-            # FR-08: Emit the selected movie ID and rating immediately
-            # instead of waiting for the user to click Continue.
             rating_combo.currentIndexChanged.connect(
-                lambda index, movie_id=movie.movie_id, combo=rating_combo:
-                    self._rating_selection_changed(movie_id, combo)
+                lambda index,
+                movie_id=movie.movie_id,
+                combo=rating_combo:
+                    self._rating_selection_changed(
+                        movie_id, combo
+                    )
             )
 
             self.rating_combos[movie.movie_id] = rating_combo
 
-            rating_layout = QVBoxLayout()
-            rating_layout.addWidget(QLabel("Your rating:"))
-            rating_layout.addWidget(rating_combo)
-
             remove_button = KeyboardButton("Remove Rating")
-            remove_button.setAccessibleName(f"Remove rating for {movie.title}")
+            remove_button.setMinimumHeight(40)
+            remove_button.setAccessibleName(
+                f"Remove rating for {movie.title}"
+            )
 
             remove_button.clicked.connect(
-                lambda checked=False, movie_id=movie.movie_id:
+                lambda checked=False,
+                movie_id=movie.movie_id:
                     self.rating_removal_requested.emit(movie_id)
             )
 
+            rating_layout.addStretch(1)
+            rating_layout.addWidget(rating_label)
+            rating_layout.addWidget(rating_combo)
             rating_layout.addWidget(remove_button)
-            rating_layout.addStretch()
+            rating_layout.addStretch(1)
 
             row.addWidget(movie_card, 1)
-            row.addLayout(rating_layout)
+            row.addWidget(rating_panel)
 
             movie_layout.addLayout(row)
 
-        movie_layout.addStretch()
+            focus_widgets.extend([
+                movie_card,
+                rating_combo,
+                remove_button,
+            ])
 
-        # Replace the old movie cards with the updated list.
+        movie_layout.addStretch(1)
+
         self.movie_scroll_area.setWidget(movie_container)
+        self.movie_scroll_area.verticalScrollBar().setValue(0)
+
+        # Explicit keyboard navigation
+        focus_widgets.extend([
+            self.browse_button,
+            self.continue_button,
+        ])
+
+        for current, following in zip(
+            focus_widgets, focus_widgets[1:]
+        ):
+            self.setTabOrder(current, following)
+
+        if focus_widgets:
+            self.setTabOrder(
+                focus_widgets[-1], focus_widgets[0]
+            )
 
     def _rating_selection_changed(self, movie_id, combo):
         """Notify the application when a user selects a rating."""
@@ -175,6 +336,7 @@ class MovieRatingOnboardingWindow(QWidget):
 
     def get_selected_ratings(self) -> dict[int, float]:
         """Return movie IDs and their selected ratings."""
+
         return {
             movie_id: combo.currentData()
             for movie_id, combo in self.rating_combos.items()
@@ -183,17 +345,19 @@ class MovieRatingOnboardingWindow(QWidget):
 
     def _submit_ratings(self):
         """Emit selected ratings for the application to save."""
+
         self.ratings_submitted.emit(
             self.get_selected_ratings()
         )
-    
+
     def clear_movie_rating(self, movie_id: int):
-        """Clear a movie rating without emitting a rating-change signal."""
+        """Clear a rating without emitting a rating-change signal."""
 
         combo = self.rating_combos.get(movie_id)
 
         if combo is not None:
             combo.blockSignals(True)
+
             try:
                 combo.setCurrentIndex(-1)
             finally:
@@ -205,8 +369,6 @@ class MovieRatingOnboardingWindow(QWidget):
         for movie_id, combo in self.rating_combos.items():
             saved_rating = ratings.get(movie_id)
 
-            # FR-08: Restoring a saved selection must not
-            # trigger another database write.
             combo.blockSignals(True)
 
             try:
@@ -224,11 +386,14 @@ class MovieRatingOnboardingWindow(QWidget):
             self.browse_requested.emit()
             event.accept()
             return
+
         super().keyPressEvent(event)
 
     def showEvent(self, event):
         super().showEvent(event)
+
         cards = self.movie_scroll_area.findChildren(MovieCard)
+
         if cards:
             cards[0].setFocus()
         else:

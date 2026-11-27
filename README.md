@@ -1,11 +1,19 @@
+
 # MovieMatch
 
-A desktop movie recommendation system that runs fully offline. Users rate
-movies, keep a watchlist, and get personalized recommendations from a
-content-based engine (cosine similarity over movie genres, built from the
-user's own taste profile). The catalog is the MovieLens ml-32m
-dataset (87,585 movies) with posters, synopses and cast from TMDB, all
-preloaded: the app never calls an online API.
+![MovieMatch Logo](assets/app_logo.jpg)
+
+MovieMatch is a desktop movie recommendation system that runs fully
+offline. Built with Python, PyQt6, and SQLite, it helps users discover
+movies based on their ratings, favorite genres, and personal preferences.
+
+The recommendation engine uses content-based filtering through cosine
+similarity over movie genres, built from the user's own taste profile.
+
+The catalog uses the MovieLens ml-32m dataset (87,585 movies), enriched
+with posters, synopses, and cast information from TMDB. All assets are
+preloaded, and the application never calls an online API during normal
+operation.
 
 ## Team
 
@@ -17,54 +25,109 @@ Repository: <https://gitlab.com/coen3410-group03/coen3410-project>
 
 ## Features
 
-- **Accounts:** register, log in, log out and delete your account. Passwords
-  must be 8 characters to 72 bytes long, are hashed with bcrypt, and can be
-  shown or hidden while typing.
-- **Onboarding:** pick your favorite genres and rate 5 movies.
-- **Catalog:** browse all movies page by page, search by title and filter by
-  genre.
-- **Movie details:** poster, synopsis, cast, genres, year and average rating.
-- **Ratings:** rate any movie from 0.5 to 5.0 stars, in half-star steps.
-  Rating a movie again replaces your previous rating.
-- **Watchlist:** add or remove movies from the movie details. **My Account**
-  shows the 6 most recently added and opens the full list.
-- **Recommendations:** personalized from your ratings and favorite genres;
-  a "Popular" list when there is nothing to personalize from yet.
-- **More Like This:** movies similar to the one you are viewing.
-- **Keyboard navigation:** the whole app can be used without a mouse.
-  - **Tab** / **Shift+Tab** move between fields and buttons; **Enter** or
-    **Space** presses the focused button.
-  - **Enter** in the login form logs in. In the registration form it moves
-    to the next field, and on the last one it creates the account.
-  - **Ctrl+F** jumps to the catalog search box; **Enter** there runs the
-    search.
-  - **Enter** or **Space** on a movie card opens its details. **Up** /
-    **Down** move between cards (catalog, recommendations, watchlist and
-    My Account), **Left** / **Right** in More Like This, and **Home** /
-    **End** jump to the first or last card.
-  - **Esc** goes back: it closes the movie details; returns to the catalog
-    from Recommendations, My Account and both onboarding screens; to My
-    Account from the watchlist; and to the login screen from registration.
+- **Accounts:** register, log in, log out, and delete your account.
+  Passwords must contain at least 8 characters and no more than
+  72 UTF-8 bytes, are hashed with bcrypt, and can be shown or
+  hidden while typing.
+- **Onboarding:** select favorite genres and rate at least 5 movies
+  to establish a personalized taste profile.
+- **Catalog:** browse movies with pagination, title searches,
+  and genre filtering.
+- **Movie details:** view posters, synopses, cast, genres,
+  release years, and average ratings.
+- **Ratings:** rate movies from 0.5 to 5.0 stars in half-star
+  increments. Rating a movie again replaces the previous rating.
+- **Watchlist:** add or remove movies and browse the full saved
+  movie collection.
+- **Account dashboard:** view saved-movie statistics, browse a
+  horizontal preview of up to six saved movies, and manage
+  account settings.
+- **Account security:** password-confirmed account deletion
+  and automatic clearing of sensitive password fields when
+  leaving or collapsing account settings.
+- **Recommendations:** personalized recommendations based on
+  ratings and favorite genres, with popular recommendations
+  available when there is insufficient preference data.
+- **More Like This:** discover movies similar to the selected movie.
+- **Graphical interface:** consistent cinematic dark theme,
+  centralized styling, reusable components, and improved
+  visual organization.
+- **Offline operation:** no internet connection or API token
+  is required during normal application use.
+
+### Keyboard Navigation
+
+MovieMatch supports keyboard navigation throughout its primary
+application workflows.
+
+| Keyboard shortcut | Action |
+|---|---|
+| Tab / Shift+Tab | Navigate between interactive controls |
+| Enter / Space | Activate focused buttons and movie cards |
+| Enter in login form | Submit login credentials |
+| Enter in registration form | Advance to the next field or submit registration |
+| Ctrl+F | Focus the catalog search field |
+| Enter in search field | Execute the catalog search |
+| Up / Down | Navigate vertical movie collections |
+| Left / Right | Navigate the account preview and similar movies |
+| Home / End | Navigate to the first or last movie card |
+| Arrow keys | Navigate the favorite-genre selection grid |
+| Enter / Space on a genre | Toggle genre selection |
+| Esc | Navigate back or close movie details |
+
+The interface also provides:
+
+- Visible keyboard focus indicators.
+- Accessible control names and descriptions.
+- Explicit keyboard focus ordering.
+- Automatic scrolling to focused movie cards.
+- Bounded navigation within movie collections.
+
+Vertical movie navigation is available in the catalog,
+recommendations, and full watchlist. Horizontal navigation
+is available in the account dashboard preview and More Like This.
+
+## Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| Python 3.13 / 3.14 | Application development |
+| PyQt6 | Desktop graphical user interface |
+| SQLite | Persistent application data |
+| bcrypt | Password hashing and verification |
+| pandas / NumPy | Dataset processing and recommendations |
+| Pillow | Image processing |
+| requests | Dataset enrichment requests |
+| MovieLens ml-32m | Movie and rating dataset |
+| TMDB API | Offline dataset enrichment |
+| pytest | Automated testing |
+| pytest-qt | GUI interaction testing |
+| pytest-cov | Test coverage measurement |
+| GitLab CI | Continuous integration |
 
 ## Tested platforms
 
 | Operating system | Python | Terminal | Result |
 |---|---|---|---|
-| Windows 11 | 3.14.10 | Git Bash | Full test suite passing, full GUI flow OK |
-| Debian 13.7 (MATE, live USB) | 3.13.5 (system Python) | MATE Terminal | Full test suite passing, full GUI flow OK (2026-11-21) |
+| Windows 11 | 3.14.10 | Git Bash | Full test suite passing, GUI flow verified |
+| Debian 13.7 (MATE, live USB) | 3.13.5 (system Python) | MATE Terminal | Full test suite passing, GUI flow verified (2026-11-21) |
+
+The Debian verification was performed before the final GUI redesign.
+The latest integrated version requires additional cross-platform
+verification.
 
 ## Requirements
 
 - **Python 3.13 or 3.14** (the two versions tested above).
 - **Git**.
 - **Dependencies**, with pinned versions:
-  - `requirements.txt` to run the app: PyQt6, pandas, NumPy, Pillow, bcrypt,
-    requests.
+  - `requirements.txt` to run the app: PyQt6, pandas, NumPy, Pillow,
+    bcrypt, requests.
   - `requirements-dev.txt` to run the tests: the above plus pytest,
     pytest-qt and pytest-cov.
-- **The data package** `moviematch-data-ml-32m.zip` (about 292 MB, 328 MB
-  unzipped). It holds `data/movies.db` and `assets/posters/`, which are too
-  large for git. See [step 4](#4-get-the-data).
+- **The data package** `moviematch-data-ml-32m.zip` (about 292 MB,
+  328 MB unzipped). It holds `data/movies.db` and `assets/posters/`,
+  which are too large for git. See [step 4](#4-get-the-data).
 
 ## Installation
 
@@ -124,6 +187,7 @@ python -m src.dataset_packaging verify
 
 **(b) From a clone of the repository.** Download the data package from
 [Google Drive](https://drive.google.com/file/d/1OgsTW6xeWG3QwqhKSVCisDgc-ZAeax5q/view?usp=sharing).
+
 The browser saves it in your Downloads folder, so first **move it to the
 project root** (the folder that contains `README.md`), then extract it
 there. Replace `~/Downloads` with your browser's download folder if it is
@@ -143,7 +207,7 @@ extra `moviematch-data-ml-32m/` folder: `movies.db` must end up at
 
 In both cases `verify` must print:
 
-```
+```text
 [PASS] manifest_verification: Local assets match the committed manifest.
 ```
 
@@ -167,15 +231,26 @@ treat `src/` as the import root and fails with `No module named 'src'`.
 
 The data package has **no user accounts**, so no login is provided:
 
-1. On the login screen, click **Create Account** and register.
-2. Log in with that account.
-3. Choose at least one favorite genre and click **Continue**.
-4. Rate at least 5 movies and click **Finish**.
-5. You land on the catalog. **Recommendations** opens your personalized list,
-   and **My Account** has Log Out and Delete Account.
+1. On the login screen, click **Create a Free Account**.
+2. Enter a username and password, then click **Create Account**.
+3. Return to the login screen and sign in with your account.
+4. Choose at least one favorite genre and click **Continue**.
+5. Rate at least 5 movies and click **Finish**.
+6. Browse the catalog, search for movies, or filter by genre.
+7. Select **Recommendations** to discover personalized movies.
+8. Select a movie to view its details, submit a rating, or add it
+   to your watchlist.
+9. Open **My Account** to view your saved-movie statistics and
+   watchlist preview.
+10. Select **View Full Watchlist** to browse your complete collection.
+11. Select **Manage Account** to access account deletion settings,
+    or **Log Out** to return to the login screen.
 
-Accounts, ratings and the watchlist are saved in `data/movies.db`, so they
-are still there after closing and reopening the app.
+Users may leave onboarding through the available browse or finish-later
+options. Onboarding remains incomplete until its requirements are met.
+
+Accounts, ratings, favorite genres, and watchlists are saved in
+`data/movies.db`, so they persist after closing and reopening the app.
 
 ## Running the tests
 
@@ -191,8 +266,40 @@ python -m pytest -q --cov=src
 ```
 
 The tests use temporary databases and never change `data/movies.db`. A few
-tests also check the real catalog; they are skipped when `data/movies.db` is
-not present.
+tests also check the real catalog; they are skipped when `data/movies.db`
+is not present.
+
+### Test Coverage
+
+The automated test suite verifies:
+
+- User registration and authentication.
+- Password validation and security.
+- Database repositories and persistence.
+- Service-layer behavior and exception handling.
+- Movie catalog searches and genre filtering.
+- Movie details and poster rendering.
+- Personalized and popular recommendations.
+- Rating and watchlist operations.
+- User onboarding and preference management.
+- Account management and deletion.
+- Keyboard accessibility and GUI navigation.
+- Application architecture boundaries.
+- Dataset validation and packaging.
+
+### Development Verification
+
+| Verification | Result |
+|---|---|
+| Pre-redesign regression baseline | 637 passed |
+| Targeted GUI regression | 173 passed |
+| Full GUI redesign regression | 667 passed |
+| Service refactoring and submission package regression | 642 passed |
+| Final integrated regression | 672 passed |
+
+These results represent historical verification of the respective
+development branches. GitLab CI provides additional automated
+verification before changes are merged into the main branch.
 
 ## Known limitations
 
@@ -210,9 +317,9 @@ not present.
   and rated.
 - **The catalog is a fixed offline snapshot** of MovieLens ml-32m and TMDB.
   New movies, posters or synopses only arrive by rebuilding the data package.
-- The onboarding genre list and the catalog genre filter also show `IMAX` and
-  `(no genres listed)`, which are MovieLens tags, not real genres. The
-  recommendation engine ignores them.
+- MovieLens metadata includes tags such as `IMAX` and `(no genres listed)`.
+  These may still appear in genre-selection or filtering interfaces.
+  The recommendation engine ignores them.
 
 ## Troubleshooting
 
@@ -229,15 +336,16 @@ source .venv/Scripts/activate
 **A package fails to import with a DLL load error (Windows)**
 
 If the message is `An Application Control policy has blocked this file`
-(for example `DLL load failed while importing sip`), Windows **Smart App
-Control** is blocking PyQt6's unsigned DLL, and neither the app nor the GUI
-tests can start. Reinstalling does not help: turn it off in
-**Windows Security → App & browser control → Smart App Control settings**.
-On some Windows versions it cannot be turned back on without resetting
-Windows.
+(for example `DLL load failed while importing sip`), Windows Smart App
+Control or another application control policy may be blocking a PyQt6 DLL.
 
-Any other DLL load error is usually a corrupted partial download from an
-unstable connection. Retry with a clean, forced reinstall:
+Use a compatible development environment or consult the system
+administrator before changing security settings. Disabling Smart App
+Control is not recommended as a routine installation step, since some
+Windows versions require a system reset to enable it again.
+
+Other DLL load errors may result from a corrupted partial download
+from an unstable connection. Retry with a clean, forced reinstall:
 
 ```bash
 pip install --force-reinstall --no-cache-dir <package>
@@ -245,7 +353,8 @@ pip install --force-reinstall --no-cache-dir <package>
 
 **The app does not open a window on Debian (`xcb` plugin error)**
 
-Install the missing Qt dependency from [step 2](#2-install-system-packages-debian-only):
+Install the missing Qt dependency from
+[step 2](#2-install-system-packages-debian-only):
 
 ```bash
 sudo apt install -y libxcb-cursor0
@@ -261,6 +370,7 @@ MovieLens/TMDB pipeline), or for creating a new data package.
 
 Regenerating requires a TMDB API read access token. Copy `.env.example` to
 `.env` at the project root and fill in `TMDB_READ_TOKEN` with your own token.
+
 `.env` is gitignored and must never be committed. This token is only used by
 the one-time regeneration scripts; the app itself never calls TMDB.
 
@@ -289,6 +399,18 @@ ratings, watchlists and favorite genres. Your own `data/movies.db` is not
 changed. The zip, `movies.db` and the posters are gitignored and must never
 be committed.
 
+## Project Documentation
+
+Additional technical documentation is available in the `docs/`
+directory.
+
+- [System Architecture](docs/architecture.md)
+- [Database Schema Design](docs/schema_design.md)
+- [Recommendation Engine](docs/recommendation_engine.md)
+- [Performance Baseline](docs/performance_baseline.md)
+- [Refactoring Log](docs/refactoring-log.md)
+- [Cross-Platform Verification](docs/cross-platform-verification.md)
+
 ## Data sources and acknowledgments
 
 This project uses the [MovieLens ml-32m](https://grouplens.org/datasets/movielens/32m/)
@@ -296,4 +418,5 @@ dataset, provided by GroupLens Research. Please cite:
 
 > F. Maxwell Harper and Joseph A. Konstan. 2015. The MovieLens Datasets: History and Context. ACM Transactions on Interactive Intelligent Systems (TiiS) 5, 4: 19:1–19:19.
 
-This product uses the TMDB API but is not endorsed or certified by [TMDB](https://www.themoviedb.org/).
+This product uses the TMDB API but is not endorsed or certified by
+[TMDB](https://www.themoviedb.org/).

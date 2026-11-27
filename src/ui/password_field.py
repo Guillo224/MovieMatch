@@ -4,6 +4,7 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QHBoxLayout,
+    QSizePolicy
 )
 
 from PyQt6.QtCore import pyqtSignal
@@ -16,11 +17,20 @@ class PasswordField(QWidget):
     def __init__(self, placeholder="Enter password", parent=None):
         super().__init__(parent)
 
+        self.setMinimumHeight(44)
+
+        self.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Fixed,
+        )
+
         # Password input
         self.input = QLineEdit()
         self.input.setPlaceholderText(placeholder)
         self.input.setEchoMode(QLineEdit.EchoMode.Password)
         self.input.setAccessibleName(placeholder)
+
+        self.input.setFixedHeight(44)
 
         self.input.returnPressed.connect(
             self.returnPressed.emit
@@ -29,7 +39,9 @@ class PasswordField(QWidget):
         # Password visibility button
         self.toggle_button = KeyboardButton("Show")
         self.toggle_button.setCheckable(True)
-        self.toggle_button.setFixedWidth(65)
+        self.toggle_button.setFixedWidth(76)
+        self.toggle_button.setFixedHeight(44)
+        self.input.setMinimumHeight(40)
         self.toggle_button.setAccessibleName(
             "Show password"
         )
@@ -41,7 +53,7 @@ class PasswordField(QWidget):
         # Layout
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(6)
+        layout.setSpacing(8)
 
         layout.addWidget(self.input, 1)
         layout.addWidget(self.toggle_button)
