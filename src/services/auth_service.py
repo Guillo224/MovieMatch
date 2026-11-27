@@ -3,6 +3,40 @@ import bcrypt
 
 from src.database.user_repository import UserRepository
 
+# Password rules for new accounts (FR-01, issue #38). Login and account
+# deletion only check MAX_PASSWORD_BYTES, so accounts created under the
+# older rules can still sign in.
+MIN_PASSWORD_LENGTH = 8
+MAX_PASSWORD_BYTES = 72  # bcrypt ignores everything after 72 bytes.
+PASSWORD_SYMBOLS = "@!#$%&"
+PASSWORD_DIGITS = "0123456789"
+
+
+def _password_rule_failures(password: str, username: str) -> list[str]:
+    """Return the rules the password breaks, in a fixed order.
+
+    Each row is (rule met?, rule description). Upper- and lowercase
+    letters include accented ones (str.isupper / str.islower); digits are
+    only 0-9, and only PASSWORD_SYMBOLS count as symbols.
+    """
+    rules = (
+        (len(password) >= MIN_PASSWORD_LENGTH,
+         f"at least {MIN_PASSWORD_LENGTH} characters"),
+        (len(password.encode("utf-8")) <= MAX_PASSWORD_BYTES,
+         f"no more than {MAX_PASSWORD_BYTES} bytes (UTF-8)"),
+        (any(char.isupper() for char in password),
+         "at least one uppercase letter"),
+        (any(char.islower() for char in password),
+         "at least one lowercase letter"),
+        (any(char in PASSWORD_DIGITS for char in password),
+         "at least one digit (0-9)"),
+        (any(char in PASSWORD_SYMBOLS for char in password),
+         f"at least one symbol ({' '.join(PASSWORD_SYMBOLS)})"),
+        (password.casefold() != username.casefold(),
+         "different from the username"),
+    )
+    return [description for met, description in rules if not met]
+
 
 class AuthService:
     def __init__(self, user_repository: UserRepository):
@@ -20,7 +54,7 @@ class AuthService:
 
         password_bytes = password.encode("utf-8")
 
-        if len(password_bytes) > 72:
+        if len(password_bytes) > MAX_PASSWORD_BYTES:
             return False
 
         return bcrypt.checkpw(
@@ -28,20 +62,21 @@ class AuthService:
             password_hash.encode("utf-8"),
         )
 
-    def _validate_password(self, password: str) -> None:
-        """Validate password requirements for registration."""
+    def _validate_password(self, password: str, username: str) -> None:
+        """Validate password requirements for registration.
+
+        Raises one ValueError that lists every rule the password breaks.
+        """
 
         if not password:
             raise ValueError("Password cannot be empty.")
 
-        if len(password) < 8:
-            raise ValueError(
-                "Password must be at least 8 characters long."
-            )
+        failures = _password_rule_failures(password, username)
 
-        if len(password.encode("utf-8")) > 72:
+        if failures:
             raise ValueError(
-                "Password cannot exceed 72 bytes."
+                "Password does not meet these requirements:\n"
+                + "\n".join(f"- {rule}" for rule in failures)
             )
 
     def register_user(self, username: str, password: str):
@@ -50,7 +85,7 @@ class AuthService:
         if not username:
             raise ValueError("Username cannot be empty.")
 
-        self._validate_password(password)
+        self._validate_password(password, username)
 
         existing_user = (
             self.user_repository.get_user_by_username(username)

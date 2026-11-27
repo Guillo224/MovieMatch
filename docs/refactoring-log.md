@@ -131,3 +131,11 @@ and submission package improvements were successfully integrated.
 - Git whitespace validation: passed.
 
 No unexpected test failures were reported during final integration.
+
+## Issue #38 - Password rules at registration
+
+| Name | Location | Before → after | Smell | Tests passed |
+|---|---|---|---|---|
+| Replace Magic Number with Constant (#38) | `src/services/auth_service.py`: `_verify_password`, `_validate_password`; `src/ui/register_window.py` | Literal `8` and `72` in the service and the rules repeated in the Register hint → module-level `MIN_PASSWORD_LENGTH`, `MAX_PASSWORD_BYTES`, `PASSWORD_SYMBOLS`; the hint reads them, so the service is the single source of the rules | Magic numbers / Duplicated knowledge | Yes: 707 passed, 1 xfailed |
+| Extract Function (#38) | `src/services/auth_service.py`, `_password_rule_failures()` | Sequential `if`/`raise` checks that stopped at the first failure → one function that evaluates a table of (rule met, description) rows and returns every failure; `_validate_password` only raises | Long method in the making / Logic not expressible as a decision table | Yes: 707 passed, 1 xfailed |
+| Remove Dead Code (#38) | `src/main.py`, `save_favorite_genres`; `src/ui/account_window.py`, `refresh_watchlist_preview`; `src/ui/watchlist_window.py`, `refresh_watchlist` | Debug `print` calls and the now-unused `error` variable removed; users still see "Unable to load your watchlist." | Dead code / Debug output | Yes: 707 passed, 1 xfailed |

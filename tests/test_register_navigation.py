@@ -37,6 +37,20 @@ def test_register_username_accessible_name(register_window):
     assert window.username_input.accessibleName() == "Username"
 
 
+def test_password_hint_lists_the_registration_rules(register_window):
+    window, _ = register_window
+
+    hint = window.password_requirements.text()
+
+    assert "At least 8 characters" in hint
+    assert "Uppercase and lowercase letters" in hint
+    assert "digit (0-9)" in hint
+    assert "@ ! # $ % &" in hint
+    assert "Different from your username" in hint
+    # The bcrypt byte limit is enforced, but it is not shown to the user.
+    assert "72" not in hint
+
+
 @pytest.mark.parametrize("reverse", [False, True])
 def test_register_tab_order(register_window, qtbot, reverse):
     window, _ = register_window

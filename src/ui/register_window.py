@@ -14,7 +14,11 @@ from PyQt6.QtCore import pyqtSignal, Qt
 from src.ui.auth_brand_panel import AuthBrandPanel
 from src.ui.password_field import PasswordField
 from src.ui.keyboard_button import KeyboardButton
-from src.services.auth_service import AuthService
+from src.services.auth_service import (
+    AuthService,
+    MIN_PASSWORD_LENGTH,
+    PASSWORD_SYMBOLS,
+)
 
 
 class RegisterWindow(QWidget):
@@ -77,11 +81,15 @@ class RegisterWindow(QWidget):
             self.handle_registration
         )
 
-        # Password requirements
+        # Password requirements. AuthService enforces them; this hint
+        # reads the same constants so the two never disagree.
         self.password_requirements = QLabel(
             "Password requirements:\n"
-            "• At least 8 characters\n"
-            "• No more than 72 UTF-8 bytes"
+            f"• At least {MIN_PASSWORD_LENGTH} characters\n"
+            "• Uppercase and lowercase letters\n"
+            "• At least one digit (0-9)\n"
+            f"• At least one symbol: {' '.join(PASSWORD_SYMBOLS)}\n"
+            "• Different from your username"
         )
 
         self.password_requirements.setWordWrap(True)

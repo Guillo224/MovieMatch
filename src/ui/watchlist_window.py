@@ -171,9 +171,7 @@ class WatchlistWindow(QWidget):
                 self.user_id
             )
 
-        except Exception as error:
-            print(f"Watchlist loading error: {error}")
-
+        except Exception:
             self.status_label.setText(
                 "Unable to load your watchlist."
             )

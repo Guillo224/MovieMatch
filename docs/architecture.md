@@ -74,8 +74,15 @@ the interface and persistence layer.
 
 Authentication uses bcrypt with a work factor of 12.
 
-Passwords must contain at least eight characters and cannot
-exceed 72 UTF-8 bytes.
+At registration, `AuthService._validate_password` requires at
+least eight characters, no more than 72 UTF-8 bytes (bcrypt's
+limit), an uppercase and a lowercase letter, a digit (0-9), a
+symbol from `@ ! # $ % &`, and a password different from the
+username (case-insensitive). The rules are module-level constants
+in `auth_service.py`; `RegisterWindow` reads them for its hint
+instead of repeating them. A failed check returns one message that
+lists every unmet rule. Login and account deletion only enforce the
+72-byte limit, so accounts created under the older rules still work.
 
 Movie ratings support half-star increments from 0.5 to 5.0.
 
