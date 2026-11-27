@@ -42,14 +42,13 @@ refactoring as it happens:
 | Extract Constant (#33, code from #9) | `src/database/rating_repository.py`: `get_rating`, `get_user_ratings` | Both queries repeated `SELECT user_id, movie_id, rating, rated_at FROM ratings` → one module-level `RATING_SELECT` next to `_row_to_rating` (same style as `MOVIE_SELECT`); each method only adds its own `WHERE` / `ORDER BY` | Duplicated Code | Yes: 362 passed, 1 xfailed |
 | Make value object immutable (#33, code from #9) | `src/models/rating.py`, `Rating` | `@dataclass` → `@dataclass(frozen=True)`. A `Rating` is a value read back from the database and no code or test changes one after creating it (checked with grep), so assigning to a field now raises `FrozenInstanceError` instead of silently changing a copy that is out of sync with the database. Construction and `==` are unchanged | Mutable Objects | Yes: 362 passed, 1 xfailed |
 | Remove redundant comments (#33, code from #2, #9, #12, #22 and #30) | `src/database/errors.py` (exception classes); `src/models/rating.py` and `src/models/movie.py` (module headers); `src/services/catalog_service.py` (header, `search`); `db/schema.sql` (users index); `src/database/user_repository.py`, `get_user_by_username` | File-name headers ("# errors.py python script", "# movies.py python script"), a `rating.py` header that described repository features the model does not have, comments above each exception class that repeated its docstring and the module docstring, issue-history notes ("#Done for issue #12", "*changes done ... (issue #22)", "New changes to schema for issue #30", "# Added change for issue #30") and whitespace-only lines → removed; the two 116-127 character #30 comments in `user_repository.py` → one short comment. Comments that explain *why* (field meanings, dependency injection, `PAGE_SIZE` lookup, NOCASE index, `translate_error` branches) were kept. Teammate lines (e.g. `cast_names` in `movie.py`) untouched | Comments explaining what the code does / outdated comments | Yes: 362 passed, 1 xfailed |
-## Issue #35 - Favorite genres in the recommendation engine (FR-08)
 
+## Issue #35 - Favorite genres in the recommendation engine (FR-08)
 | Name | Location | Before → after | Smell | Tests passed |
 |---|---|---|---|---|
 | Extract Method (#35) | `src/services/recommendation_service.py`, `recommend_from_ratings` | Profile building, `cosine_scores`, `top_n` and `_to_recommendations` all inline → `_rank(profile, n, exclude_ids)` holds the scoring and ranking; `recommend_from_ratings` only builds the rating profile and calls it. Done before the functional change, so the favorite-genre and blended profiles reuse `_rank` instead of copying the same three lines | Duplicated code (would have been) | Yes: 362 passed, 1 xfailed (same as before the change) |
 
 ## Phase 2 - Keyboard Navigation
-
 | Name | Location | Before → after | Smell | Tests passed |
 |---|---|---|---|---|
 | Extract Superclass (Keyboard Navigation) | `src/ui/movie_card.py`, `src/ui/styled_widget.py` | Moved generic `paintEvent()` implementation from MovieCard into a reusable StyledWidget superclass while preserving rendering and selection behavior | Potential Duplicated Code | Full regression suite passed before and after refactoring |
@@ -58,8 +57,8 @@ refactoring as it happens:
 | Extract Function (Keyboard Navigation) | `tests/conftest.py`, `tests/test_movie_card.py`, `tests/test_movie_list_navigator.py` | Consolidated duplicated movie object construction into a shared `make_movie` factory fixture to ensure consistent test attributes | Duplicated Code | 521 passed |
 | Remove Dead Code (Keyboard Navigation) | `tests/test_catalog_window.py` | Removed unused `Path` and `QPoint` imports and redundant local imports of `Qt`, `Movie`, and `MovieCard` | Dead Code / Redundant Code | 521 passed |
 
-## Phase 2 Functional Keyboard Implementation
 
+## Phase 2 Functional Keyboard Implementation
 The following rows describe feature work, not behavior-preserving refactorings.
 
 | Step | Location | Functional change | Verification |
@@ -68,8 +67,13 @@ The following rows describe feature work, not behavior-preserving refactorings.
 | 2.4, 2.6-2.8 | `src/ui/movie_detail_window.py`, `src/ui/account_window.py`, `src/ui/watchlist_window.py`, `src/ui/recommendations_window.py`, `src/ui/onboarding_window.py`, `src/ui/movie_rating_onboarding_window.py` | Added keyboard actions, Escape/back handling, initial focus, screen focus order, accessible labels/descriptions, and disabled-state checks while retaining existing signals | 537 passed, 3 skipped, 1 xfailed |
 
 
-## Phase 3 - GUI Redesign
+## Service Exception Boundary Refactoring
+| Name | Location | Before → after | Smell | Tests passed |
+|---|---|---|---|---|
+| Extract Context Manager | `src/services/error_handling.py`; `catalog_service.py`, `rating_service.py`, `watchlist_service.py` | Replaced 12 duplicated repository exception handlers with `translate_database_errors()`, supporting specialized exception mappings while preserving messages, exception causes, repository interactions, and return values | Duplicated Code | 641 passed, 3 skipped, 1 xfailed; includes four new utility test cases |
 
+
+## Phase 3 - GUI Redesign
 The GUI redesign introduced structural improvements to reduce
 duplication, separate presentation responsibilities, and improve
 maintainability.
@@ -90,7 +94,6 @@ than independently recorded full-suite runs for every extraction.
 | Parameterize Tests | `tests/test_movie_card.py` | Tests restricted to the default card presentation → shared parameterized tests for list and poster presentations | Potential Duplicated Test Code | Final regression: 667 passed |
 
 ## Phase 3 - Functional GUI Implementation
-
 The following changes represent functional or visual improvements,
 rather than strictly behavior-preserving refactorings.
 
@@ -108,7 +111,6 @@ rather than strictly behavior-preserving refactorings.
 | `tests/test_movie_card.py`, `tests/test_account_window.py` | Expanded coverage for poster rendering, image fallback, keyboard navigation, account statistics, and settings behavior | 173 targeted tests passed |
 
 ### Phase 3 Verification Summary
-
 - Pre-redesign baseline: 637 passing tests.
 - Final targeted GUI regression: 173 passing tests.
 - Final full regression: 667 passing tests.
@@ -117,3 +119,15 @@ rather than strictly behavior-preserving refactorings.
 
 No database schema changes or additional external dependencies
 were introduced by the GUI redesign.
+
+## Final Integration Verification
+The GUI redesign, service exception boundary refactoring,
+and submission package improvements were successfully integrated.
+
+- Full integrated regression: 672 passing tests.
+- Net increase from the pre-redesign baseline: 35 passing tests.
+- README and refactoring log conflicts successfully resolved.
+- Architecture documentation reconciled.
+- Git whitespace validation: passed.
+
+No unexpected test failures were reported during final integration.

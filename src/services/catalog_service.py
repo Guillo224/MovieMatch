@@ -5,9 +5,10 @@ This class sits between the PyQt6 windows and MovieRepository, so the GUI
 never touches SQL. Dependencies only go one way: ui -> services -> database.
 """
 
-from src.database.errors import DatabaseError, RecordNotFoundError
+from src.database.errors import RecordNotFoundError
 from src.models.movie import Movie
-from src.services.errors import MovieNotFoundError, ServiceError
+from src.services.errors import MovieNotFoundError
+from src.services.error_handling import translate_database_errors
 
 # How many movies the Catalog shows per page.
 PAGE_SIZE = 50
@@ -37,33 +38,27 @@ class CatalogService:
             raise ValueError("page_size must be 1 or higher.")
 
         offset = (page - 1) * page_size
-        try:
+        with translate_database_errors():
             return self._movies.search_movies(
                 title=title,
                 genre=genre or None,
                 limit=page_size,
                 offset=offset,
             )
-        except DatabaseError as error:
-            raise ServiceError(str(error)) from error
 
     def get_genres(self) -> list[str]:
         # Genre names for the filter box, in alphabetical order.
-        try:
+        with translate_database_errors():
             return self._movies.get_all_genres()
-        except DatabaseError as error:
-            raise ServiceError(str(error)) from error
 
     def get_movie_details(self, movie_id: int) -> Movie:
         # The detail view always needs a real movie. If the id doesn't
         # exist we raise an error instead of handing back None, so the GUI
         # can show a message rather than crash later on movie.title.
-        try:
+        with translate_database_errors(
+            {RecordNotFoundError: MovieNotFoundError}
+        ):
             movie = self._movies.get_movie(movie_id)
-        except RecordNotFoundError as error:
-            raise MovieNotFoundError(str(error)) from error
-        except DatabaseError as error:
-            raise ServiceError(str(error)) from error
         if movie is None:
             raise MovieNotFoundError(f"Movie {movie_id} was not found.")
         return movie

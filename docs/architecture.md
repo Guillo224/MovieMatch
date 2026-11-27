@@ -571,9 +571,11 @@ The application follows the dependency direction:
 
 The UI must not import directly from the database layer.
 
-CatalogService, RatingService, and WatchlistService translate
-repository-level DatabaseError exceptions into service-layer
-exceptions before they reach the UI.
+CatalogService, RatingService, and WatchlistService use the shared
+`src/services/error_handling.py` context manager to translate repository-level
+DatabaseError exceptions into service-layer exceptions before they reach the UI.
+Call sites can provide specific mappings for errors such as missing movies and
+invalid ratings; other DatabaseError instances become ServiceError.
 
 The service exception hierarchy includes:
 

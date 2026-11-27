@@ -195,3 +195,48 @@ def test_create_catalog_only_copy_leaves_original_database_untouched(db_path, tm
         assert check_conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 1
     finally:
         check_conn.close()
+
+
+def _tables_referencing_users(conn):
+    # Found from the schema itself, not a fixed list, so a table added
+    # later is checked too.
+    tables = [
+        row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+    ]
+    return {
+        table
+        for table in tables
+        if any(fk[2] == "users" for fk in conn.execute(f'PRAGMA foreign_key_list("{table}")'))
+    }
+
+
+def test_create_catalog_only_copy_empties_every_table_that_references_users(db_path, tmp_path):
+    # Arrange: one account with data in every user table, plus a table the
+    # strip list does not name, standing in for one added in the future.
+    conn = get_connection(str(db_path))
+    conn.execute("INSERT INTO users (username, password_hash, password_salt) VALUES ('tester', 'h', 's')")
+    conn.execute("INSERT INTO ratings (user_id, movie_id, rating) VALUES (1, 1, 4.5)")
+    conn.execute("INSERT INTO watchlist (user_id, movie_id) VALUES (1, 1)")
+    conn.execute("INSERT INTO user_favorite_genres (user_id, genre_name) VALUES (1, 'Comedy')")
+    conn.execute(
+        "CREATE TABLE future_user_notes (user_id INTEGER NOT NULL, note TEXT, "
+        "FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE)"
+    )
+    conn.execute("INSERT INTO future_user_notes (user_id, note) VALUES (1, 'private')")
+    conn.commit()
+    conn.close()
+    dest_path = tmp_path / "catalog_only.db"
+
+    # Act
+    create_catalog_only_copy(db_path, dest_path)
+
+    # Assert
+    check_conn = sqlite3.connect(dest_path)
+    try:
+        user_tables = _tables_referencing_users(check_conn)
+        assert {"ratings", "watchlist", "user_favorite_genres", "future_user_notes"} <= user_tables
+        for table in user_tables | {"users"}:
+            assert check_conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0] == 0, table
+        assert check_conn.execute("SELECT COUNT(*) FROM movies").fetchone()[0] == 1
+    finally:
+        check_conn.close()
