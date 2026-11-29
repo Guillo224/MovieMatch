@@ -520,14 +520,12 @@ class AccountWindow(QWidget):
                 self.user.user_id
             )
 
-        except Exception as error:
+        except Exception:
             self.saved_count_label.setText("—")
 
             self.watchlist_status.setText(
                 "Unable to load your watchlist."
             )
-
-            print(f"Watchlist loading error: {error}")
 
             self.watchlist_scroll.hide()
             return

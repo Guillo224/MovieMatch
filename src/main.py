@@ -465,7 +465,6 @@ def main():
         )
 
         show_rating_onboarding()
-        print("Favorite genres saved:", genres)
 
     def shutdown_application():
         """Close MovieMatch windows and finish background work."""

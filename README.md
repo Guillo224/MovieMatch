@@ -26,9 +26,10 @@ Repository: <https://gitlab.com/coen3410-group03/coen3410-project>
 ## Features
 
 - **Accounts:** register, log in, log out, and delete your account.
-  Passwords must contain at least 8 characters and no more than
-  72 UTF-8 bytes, are hashed with bcrypt, and can be shown or
-  hidden while typing.
+  New passwords need at least 8 characters, an uppercase and a
+  lowercase letter, a digit (0-9), and a symbol from `@ ! # $ % &`,
+  and cannot be the same as the username. Passwords are hashed with
+  bcrypt and can be shown or hidden while typing.
 - **Onboarding:** select favorite genres and rate at least 5 movies
   to establish a personalized taste profile.
 - **Catalog:** browse movies with pagination, title searches,
