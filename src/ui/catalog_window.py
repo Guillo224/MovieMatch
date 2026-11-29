@@ -26,6 +26,7 @@ from src.ui.layout_utils import clear_layout
 class CatalogWindow(QWidget):
     open_account = pyqtSignal()
     open_recommendations = pyqtSignal()
+    resume_onboarding = pyqtSignal()
     movie_selected = pyqtSignal(int)
     exit_requested = pyqtSignal()
 
@@ -72,6 +73,14 @@ class CatalogWindow(QWidget):
         )
         brand.setObjectName("catalogBrand")
 
+        # Shown only while the user's onboarding is incomplete (FR-08).
+        self.onboarding_button = KeyboardButton(
+            "Complete Onboarding"
+        )
+        self.onboarding_button.setProperty("role", "primary")
+        self.onboarding_button.setMinimumHeight(40)
+        self.onboarding_button.hide()
+
         self.account_button = KeyboardButton(
             "My Account"
         )
@@ -82,6 +91,10 @@ class CatalogWindow(QWidget):
         self.account_button.setMinimumHeight(40)
         self.recommendations_button.setMinimumHeight(40)
 
+        self.onboarding_button.clicked.connect(
+            self.resume_onboarding.emit
+        )
+
         self.account_button.clicked.connect(
             self.open_account.emit
         )
@@ -91,6 +104,7 @@ class CatalogWindow(QWidget):
 
         header_layout.addWidget(brand)
         header_layout.addStretch(1)
+        header_layout.addWidget(self.onboarding_button)
         header_layout.addWidget(
             self.recommendations_button
         )
@@ -386,6 +400,10 @@ class CatalogWindow(QWidget):
         if self.current_page > 0:
             self.current_page -= 1
             self.search_movies()
+
+    def set_onboarding_pending(self, pending: bool):
+        """Show Complete Onboarding only while onboarding is incomplete."""
+        self.onboarding_button.setVisible(pending)
 
     def reset_catalog(self):
         """Restore the catalog to its default browsing state."""

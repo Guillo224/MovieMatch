@@ -10,6 +10,7 @@ from PyQt6.QtGui import QPixmap
 from PyQt6.QtCore import Qt, pyqtSignal
 
 from src.models.movie import Movie
+from src.services.catalog_service import visible_genres
 from src.ui.styled_widget import StyledWidget
 
 
@@ -85,7 +86,7 @@ class MovieCard(StyledWidget):
         title.setWordWrap(True)
 
         year = self.movie.release_year
-        genres = self.movie.genres
+        genres = visible_genres(self.movie.genres)
 
         year_label = QLabel(
             f"Year: {year if year is not None else 'Unknown'}"

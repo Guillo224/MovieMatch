@@ -25,10 +25,10 @@ class OnboardingWindow(QWidget):
     def __init__(self, available_genres: list[str]):
         super().__init__()
 
+        # The caller passes CatalogService.get_genres(), which already
+        # hides excluded genres such as IMAX.
         self.available_genres = sorted({
-            genre
-            for genre in available_genres
-            if genre and genre.strip().lower() != "(no genres listed)"
+            genre for genre in available_genres if genre
         })
         self.genre_checkboxes = {}
 

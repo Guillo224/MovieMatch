@@ -1,8 +1,36 @@
 """Business logic for MovieMatch onboarding (FR-08)."""
 
+# Onboarding steps a user can still have pending.
+GENRES_STEP = "genres"
+RATINGS_STEP = "ratings"
+
+
+def pending_onboarding_step(
+    onboarding_complete: bool,
+    has_favorite_genres: bool,
+) -> str | None:
+    """Return the onboarding step the user still has to finish.
+
+    | onboarding_complete | has_favorite_genres | step         |
+    |---------------------|---------------------|--------------|
+    | True                | any                 | None         |
+    | False               | False               | GENRES_STEP  |
+    | False               | True                | RATINGS_STEP |
+    """
+    if onboarding_complete:
+        return None
+
+    if has_favorite_genres:
+        return RATINGS_STEP
+
+    return GENRES_STEP
+
 
 class OnboardingService:
     REQUIRED_RATINGS = 5
+    # Movies offered on the rating step, so the user is likely to
+    # recognize at least REQUIRED_RATINGS of them.
+    SUGGESTED_MOVIES = 40
 
     def __init__(self, rating_service, rating_repository):
         self.rating_service = rating_service

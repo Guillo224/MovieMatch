@@ -249,6 +249,9 @@ The data package has **no user accounts**, so no login is provided:
 
 Users may leave onboarding through the available browse or finish-later
 options. Onboarding remains incomplete until its requirements are met.
+While it is incomplete, **Complete Onboarding** in the catalog opens the
+pending step, and **Back to Genres** on the rating step returns to genre
+selection with the saved genres checked.
 
 Accounts, ratings, favorite genres, and watchlists are saved in
 `data/movies.db`, so they persist after closing and reopening the app.
@@ -305,7 +308,9 @@ verification before changes are merged into the main branch.
 ## Known limitations
 
 - **Onboarding requires rating 5 movies**, even if the user has not seen
-  them: there is no "haven't seen it" option. **Browse Catalog / Finish
+  them: there is no "haven't seen it" option. The rating step suggests 40
+  popular movies from the selected genres; **Back to Genres** lets the user
+  pick other genres to get a different list. **Browse Catalog / Finish
   Later** lets the user leave, but onboarding stays incomplete until 5
   movies are rated.
 - **Recommendations only use genres.** With 18 genres, many movies have the
@@ -319,8 +324,8 @@ verification before changes are merged into the main branch.
 - **The catalog is a fixed offline snapshot** of MovieLens ml-32m and TMDB.
   New movies, posters or synopses only arrive by rebuilding the data package.
 - MovieLens metadata includes tags such as `IMAX` and `(no genres listed)`.
-  These may still appear in genre-selection or filtering interfaces.
-  The recommendation engine ignores them.
+  They stay in the database, but the GUI hides them and the recommendation
+  engine ignores them.
 
 ## Troubleshooting
 

@@ -1075,3 +1075,22 @@ def test_detail_handles_watchlist_refresh_failure_after_toggle(
     warning.assert_not_called()
     assert detail.watchlist_button.text() == previous_text
     assert detail.watchlist_button.accessibleName() == previous_text
+
+
+def test_detail_window_hides_excluded_genres(app, tmp_path):
+    # Arrange
+    path = tmp_path / "test_movies.db"
+    get_connection(str(path)).close()
+    repository = MovieRepository(path)
+    repository.save_movie(Movie(
+        3, "The Dark Knight", 2008, rating_count=900,
+        genres=["Action", "Crime", "Drama", "IMAX"]))
+    detail = MovieDetailWindow(CatalogService(repository))
+
+    # Act
+    detail.show_movie(3)
+
+    # Assert
+    assert detail.genres_label.text() == "Genres: Action, Crime, Drama"
+
+    detail.close()

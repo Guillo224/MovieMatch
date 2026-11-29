@@ -2,8 +2,9 @@
 import pytest
 from PyQt6.QtCore import Qt, QEvent
 from PyQt6.QtGui import QKeyEvent, QPixmap, QColor
-from PyQt6.QtWidgets import QApplication, QWidget, QVBoxLayout
+from PyQt6.QtWidgets import QApplication, QLabel, QWidget, QVBoxLayout
 
+from src.models.movie import Movie
 from src.ui.movie_card import MovieCard
 
 
@@ -279,3 +280,23 @@ def test_nonexistent_poster_file(
 
     assert card.poster_label.text() == "No Poster"
     assert card.poster_label.pixmap().isNull()
+
+
+def test_movie_card_hides_excluded_genres(qtbot, tmp_path):
+    # Arrange
+    movie = Movie(
+        movie_id=7,
+        title="The Dark Knight",
+        release_year=2008,
+        genres=["Action", "Crime", "IMAX"],
+        avg_rating=4.2,
+    )
+
+    # Act
+    card = MovieCard(movie=movie, dataset_root=tmp_path)
+    qtbot.addWidget(card)
+
+    # Assert
+    texts = [label.text() for label in card.findChildren(QLabel)]
+    assert "Genres: Action, Crime" in texts
+    assert not any("IMAX" in text for text in texts)
