@@ -7,11 +7,21 @@ never touches SQL. Dependencies only go one way: ui -> services -> database.
 
 from src.database.errors import RecordNotFoundError
 from src.models.movie import Movie
+from src.recommendation.feature_vectors import EXCLUDED_GENRES
 from src.services.errors import MovieNotFoundError
 from src.services.error_handling import translate_database_errors
 
 # How many movies the Catalog shows per page.
 PAGE_SIZE = 50
+
+
+def visible_genres(genres) -> list[str]:
+    """Return the genres the GUI shows, in their original order.
+
+    "IMAX" and "(no genres listed)" are not real genres, so they are
+    hidden everywhere the user sees genres (W-2).
+    """
+    return [genre for genre in genres if genre not in EXCLUDED_GENRES]
 
 
 class CatalogService:
@@ -47,9 +57,10 @@ class CatalogService:
             )
 
     def get_genres(self) -> list[str]:
-        # Genre names for the filter box, in alphabetical order.
+        # Genre names for the filter box and the onboarding genre
+        # selection, in alphabetical order and without excluded genres.
         with translate_database_errors():
-            return self._movies.get_all_genres()
+            return visible_genres(self._movies.get_all_genres())
 
     def get_movie_details(self, movie_id: int) -> Movie:
         # The detail view always needs a real movie. If the id doesn't

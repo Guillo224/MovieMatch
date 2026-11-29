@@ -1,3 +1,4 @@
+import pytest
 from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
 
@@ -159,3 +160,117 @@ def test_rating_onboarding_tab_traverses_card_controls(qtbot):
 
     # Browsing does not enable the Finish button.
     assert not window.continue_button.isEnabled()
+
+
+# ---------- Back to Genres (issue #39) ----------
+
+def test_back_button_returns_to_genre_selection(qtbot):
+    # Arrange
+    window = create_window(qtbot)
+    window.show()
+
+    # Act / Assert
+    with qtbot.waitSignal(window.back_requested, timeout=1000):
+        qtbot.mouseClick(window.back_button, Qt.MouseButton.LeftButton)
+
+    assert window.back_button.text() == "Back to Genres"
+
+
+@pytest.mark.parametrize(
+    "key",
+    [Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space],
+)
+def test_keyboard_activates_back_to_genres(qtbot, key):
+    # Arrange
+    window = create_window(qtbot)
+    window.show()
+    window.back_button.setFocus()
+
+    # Act / Assert
+    with qtbot.waitSignal(window.back_requested, timeout=1000):
+        qtbot.keyClick(window.back_button, key)
+
+
+def test_back_button_keeps_selected_ratings(qtbot):
+    # Arrange
+    window = create_window(qtbot)
+    window.set_saved_ratings({1: 4.0})
+
+    # Act
+    window.back_button.click()
+
+    # Assert
+    assert window.get_selected_ratings() == {1: 4.0}
+
+
+def test_footer_tab_order_is_back_browse_finish(qtbot):
+    # Arrange
+    window = create_window(qtbot)
+    window.continue_button.setEnabled(True)
+    window.show()
+    window.back_button.setFocus()
+    qtbot.waitUntil(window.back_button.hasFocus)
+
+    # Act / Assert
+    qtbot.keyClick(window.back_button, Qt.Key.Key_Tab)
+    assert window.browse_button.hasFocus()
+
+    qtbot.keyClick(window.browse_button, Qt.Key.Key_Tab)
+    assert window.continue_button.hasFocus()
+
+    qtbot.keyClick(window.continue_button, Qt.Key.Key_Backtab)
+    qtbot.keyClick(window.browse_button, Qt.Key.Key_Backtab)
+    assert window.back_button.hasFocus()
+
+
+def test_escape_still_browses_the_catalog(qtbot):
+    # Arrange
+    window = create_window(qtbot)
+    window.show()
+
+    # Act / Assert
+    with qtbot.waitSignal(window.browse_requested, timeout=1000):
+        qtbot.keyClick(window, Qt.Key.Key_Escape)
+
+
+# ---------- progress text (issue #39) ----------
+
+@pytest.mark.parametrize(
+    "count,expected_label,ready",
+    [
+        (0, "Movies rated: 0 / 5", False),
+        (4, "Movies rated: 4 / 5", False),
+        (5, "Movies rated: 5 / 5", True),
+        (8, "Movies rated: 5 / 5", True),
+    ],
+)
+def test_progress_says_when_finish_is_available(
+    qtbot, count, expected_label, ready
+):
+    # Arrange
+    window = create_window(qtbot)
+
+    # Act
+    window.set_progress(count, 5)
+
+    # Assert
+    assert window.progress_label.text() == expected_label
+    assert (
+        "You can finish now or keep rating."
+        in window.progress_description.text()
+    ) is ready
+    assert "saved automatically" in window.progress_description.text()
+
+
+def test_progress_hint_disappears_after_removing_a_rating(qtbot):
+    # Arrange
+    window = create_window(qtbot)
+    window.set_progress(5, 5)
+
+    # Act
+    window.set_progress(4, 5)
+
+    # Assert
+    assert window.progress_description.text() == (
+        "Your ratings are saved automatically."
+    )

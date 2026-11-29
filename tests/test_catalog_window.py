@@ -592,3 +592,57 @@ def test_navigator_updated_after_catalog_reset(
     assert window.genre_filter.currentIndex() == 0
     assert window.current_page == 0
     assert len(window.movie_navigator.cards) == 2
+
+
+# ---------- Complete Onboarding (issue #39) ----------
+
+def test_complete_onboarding_hidden_by_default(keyboard_catalog):
+    assert not keyboard_catalog.onboarding_button.isVisible()
+
+
+def test_complete_onboarding_follows_onboarding_state(keyboard_catalog):
+    # Arrange
+    window = keyboard_catalog
+
+    # Act / Assert
+    window.set_onboarding_pending(True)
+    assert window.onboarding_button.isVisible()
+
+    window.set_onboarding_pending(False)
+    assert not window.onboarding_button.isVisible()
+
+
+@pytest.mark.parametrize(
+    "key",
+    [Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space],
+)
+def test_complete_onboarding_emits_resume_signal(
+    keyboard_catalog, qtbot, key
+):
+    # Arrange
+    window = keyboard_catalog
+    window.set_onboarding_pending(True)
+    window.onboarding_button.setFocus()
+
+    # Act / Assert
+    with qtbot.waitSignal(window.resume_onboarding, timeout=1000):
+        qtbot.keyClick(window.onboarding_button, key)
+
+
+def test_genre_filter_hides_excluded_genres(app):
+    # Arrange
+    repository = FakeMovieRepository()
+    repository.get_all_genres = lambda: [
+        "(no genres listed)", "Action", "IMAX", "Sci-Fi"
+    ]
+
+    # Act
+    window = CatalogWindow(CatalogService(repository))
+    items = [
+        window.genre_filter.itemText(index)
+        for index in range(window.genre_filter.count())
+    ]
+    window.close()
+
+    # Assert
+    assert items == ["All Genres", "Action", "Sci-Fi"]

@@ -15,7 +15,11 @@ from src.services.auth_service import AuthService
 from src.services.catalog_service import CatalogService
 from src.services.rating_service import RatingService
 from src.services.watchlist_service import WatchlistService
-from src.services.onboarding_service import OnboardingService
+from src.services.onboarding_service import (
+    GENRES_STEP,
+    OnboardingService,
+    pending_onboarding_step,
+)
 from src.services.recommendation_service import RecommendationService
 
 from src.ui.login_window import LoginWindow
@@ -112,7 +116,8 @@ def main():
     login_window = LoginWindow(auth_service)
     register_window = RegisterWindow(auth_service)
 
-    available_genres = movie_repository.get_all_genres()
+    # CatalogService hides excluded genres such as IMAX (W-2).
+    available_genres = catalog_service.get_genres()
     
     onboarding_window = OnboardingWindow(available_genres)
 
@@ -180,17 +185,50 @@ def main():
         if user.onboarding_complete:
             show_catalog()
         else:
-            saved_genres = (
-                favorite_genre_repository.get_user_favorite_genres(
-                    user.user_id
-                )
+            show_genre_onboarding()
+
+    def show_genre_onboarding():
+        """Show genre selection with the user's saved genres checked."""
+        saved_genres = (
+            favorite_genre_repository.get_user_favorite_genres(
+                current_user.user_id
             )
+        )
 
-            onboarding_window.set_selected_genres(saved_genres)
+        onboarding_window.set_selected_genres(saved_genres)
 
-            login_window.hide()
-            register_window.hide()
-            onboarding_window.show()
+        login_window.hide()
+        register_window.hide()
+        rating_onboarding_window.hide()
+        onboarding_window.show()
+
+    def resume_onboarding():
+        """Open the pending onboarding step from the catalog (FR-08)."""
+        if current_user is None:
+            show_login()
+            return
+
+        saved_genres = (
+            favorite_genre_repository.get_user_favorite_genres(
+                current_user.user_id
+            )
+        )
+
+        step = pending_onboarding_step(
+            current_user.onboarding_complete,
+            bool(saved_genres),
+        )
+
+        if step is None:
+            return
+
+        catalog_window.hide()
+        detail_window.hide()
+
+        if step == GENRES_STEP:
+            show_genre_onboarding()
+        else:
+            show_rating_onboarding()
 
     def show_catalog(user=None):
         nonlocal current_user
@@ -218,6 +256,9 @@ def main():
         onboarding_window.hide()
         rating_onboarding_window.hide()
 
+        catalog_window.set_onboarding_pending(
+            not current_user.onboarding_complete
+        )
         catalog_window.setWindowTitle(
             f"MovieMatch - Welcome, {current_user.username}"
         )
@@ -350,7 +391,7 @@ def main():
         # Retrieve popular movies matching at least one selected genre.
         popular_movies = movie_repository.get_popular_movies_by_genres(
             saved_genres,
-            limit=20,
+            limit=OnboardingService.SUGGESTED_MOVIES,
         )
 
         # Refresh the movie cards before restoring saved ratings.
@@ -375,8 +416,8 @@ def main():
             current_user.user_id
         )
 
-        rating_onboarding_window.progress_label.setText(
-            f"Movies rated: {min(count, 5)} / 5"
+        rating_onboarding_window.set_progress(
+            count, OnboardingService.REQUIRED_RATINGS
         )
         update_finish_button()
         rating_onboarding_window.show()
@@ -395,8 +436,8 @@ def main():
         )
 
         # Update progress using the number of distinct saved ratings.
-        rating_onboarding_window.progress_label.setText(
-            f"Movies rated: {min(count, 5)} / 5"
+        rating_onboarding_window.set_progress(
+            count, OnboardingService.REQUIRED_RATINGS
         )
         update_finish_button()
 
@@ -411,8 +452,8 @@ def main():
             current_user.user_id
         )
 
-        rating_onboarding_window.progress_label.setText(
-            f"Movies rated: {min(count, 5)} / 5"
+        rating_onboarding_window.set_progress(
+            count, OnboardingService.REQUIRED_RATINGS
         )
 
         # Retrieve the user's saved favorite genres.
@@ -435,6 +476,8 @@ def main():
             user_repository.set_onboarding_complete(
                 current_user.user_id
             )
+            # Keep the session in sync so Complete Onboarding disappears.
+            current_user.onboarding_complete = True
 
             show_catalog()
 
@@ -450,8 +493,8 @@ def main():
 
         rating_onboarding_window.clear_movie_rating(movie_id)
 
-        rating_onboarding_window.progress_label.setText(
-            f"Movies rated: {min(count, 5)} / 5"
+        rating_onboarding_window.set_progress(
+            count, OnboardingService.REQUIRED_RATINGS
         )
         update_finish_button()
 
@@ -522,6 +565,10 @@ def main():
     # FR-08: Allow incomplete users to browse the catalog.
     # Their onboarding status remains unchanged.
     rating_onboarding_window.browse_requested.connect(show_catalog)
+
+    # FR-08: Go back to genre selection, or resume onboarding from the catalog.
+    rating_onboarding_window.back_requested.connect(show_genre_onboarding)
+    catalog_window.resume_onboarding.connect(resume_onboarding)
 
     login_window.show()
 

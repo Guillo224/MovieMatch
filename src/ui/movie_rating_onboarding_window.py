@@ -20,12 +20,16 @@ from src.ui.movie_card import MovieCard
 from src.ui.keyboard_button import KeyboardButton
 from src.ui.theme import PRIMARY
 
+SAVED_AUTOMATICALLY = "Your ratings are saved automatically."
+READY_TO_FINISH = "You can finish now or keep rating."
+
 
 class MovieRatingOnboardingWindow(QWidget):
     ratings_submitted = pyqtSignal(dict)
     rating_removal_requested = pyqtSignal(int)
     rating_changed = pyqtSignal(int, float)
     browse_requested = pyqtSignal()
+    back_requested = pyqtSignal()
 
     def __init__(
         self,
@@ -132,13 +136,11 @@ class MovieRatingOnboardingWindow(QWidget):
 
         progress_layout.addLayout(progress_row)
 
-        progress_description = QLabel(
-            "Your ratings are saved automatically."
-        )
-        progress_description.setProperty("role", "muted")
-        progress_description.setWordWrap(True)
+        self.progress_description = QLabel(SAVED_AUTOMATICALLY)
+        self.progress_description.setProperty("role", "muted")
+        self.progress_description.setWordWrap(True)
 
-        progress_layout.addWidget(progress_description)
+        progress_layout.addWidget(self.progress_description)
 
         content_layout.addWidget(progress_panel)
 
@@ -168,6 +170,9 @@ class MovieRatingOnboardingWindow(QWidget):
         footer_layout.setContentsMargins(24, 14, 24, 14)
         footer_layout.setSpacing(12)
 
+        self.back_button = KeyboardButton("Back to Genres")
+        self.back_button.setMinimumHeight(44)
+
         self.browse_button = KeyboardButton(
             "Browse Catalog / Finish Later"
         )
@@ -179,11 +184,16 @@ class MovieRatingOnboardingWindow(QWidget):
         self.continue_button.setMinimumWidth(140)
         self.continue_button.setEnabled(False)
 
+        footer_layout.addWidget(self.back_button)
         footer_layout.addWidget(self.browse_button)
         footer_layout.addStretch(1)
         footer_layout.addWidget(self.continue_button)
 
         layout.addWidget(footer)
+
+        self.back_button.clicked.connect(
+            self.back_requested.emit
+        )
 
         self.browse_button.clicked.connect(
             self.browse_requested.emit
@@ -309,6 +319,7 @@ class MovieRatingOnboardingWindow(QWidget):
 
         # Explicit keyboard navigation
         focus_widgets.extend([
+            self.back_button,
             self.browse_button,
             self.continue_button,
         ])
@@ -322,6 +333,19 @@ class MovieRatingOnboardingWindow(QWidget):
             self.setTabOrder(
                 focus_widgets[-1], focus_widgets[0]
             )
+
+    def set_progress(self, count: int, required: int):
+        """Show the rating progress and say when Finish is available."""
+        self.progress_label.setText(
+            f"Movies rated: {min(count, required)} / {required}"
+        )
+
+        if count >= required:
+            self.progress_description.setText(
+                f"{READY_TO_FINISH} {SAVED_AUTOMATICALLY}"
+            )
+        else:
+            self.progress_description.setText(SAVED_AUTOMATICALLY)
 
     def _rating_selection_changed(self, movie_id, combo):
         """Notify the application when a user selects a rating."""

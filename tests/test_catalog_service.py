@@ -218,3 +218,28 @@ def test_catalog_does_not_translate_programming_errors():
 
     repository.get_movie.assert_called_once_with(5)
     assert raised.value is original_error
+
+
+# ---------- excluded genres (issue #39, W-2) ----------
+
+def test_get_genres_hides_excluded_genres(tmp_path):
+    # Arrange
+    path = tmp_path / "test_movies.db"
+    get_connection(str(path)).close()
+    repository = MovieRepository(path)
+    repository.save_movie(Movie(1, "The Dark Knight", 2008,
+                                genres=["Action", "Crime", "IMAX"]))
+    repository.save_movie(Movie(2, "Unknown Film", 2001,
+                                genres=["(no genres listed)"]))
+
+    # Act
+    genres = CatalogService(repository).get_genres()
+
+    # Assert
+    assert genres == ["Action", "Crime"]
+
+
+def test_visible_genres_keeps_order_and_drops_only_excluded():
+    genres = ["Drama", "IMAX", "Action", "(no genres listed)"]
+
+    assert catalog_service.visible_genres(genres) == ["Drama", "Action"]

@@ -2,7 +2,14 @@ from src.database.user_repository import UserRepository
 from src.database.movie_repository import MovieRepository
 from src.database.rating_repository import RatingRepository
 from src.services.rating_service import RatingService
-from src.services.onboarding_service import OnboardingService
+import pytest
+
+from src.services.onboarding_service import (
+    GENRES_STEP,
+    RATINGS_STEP,
+    OnboardingService,
+    pending_onboarding_step,
+)
 
 
 def create_test_services(tmp_path):
@@ -107,3 +114,27 @@ def test_removing_rating_decreases_count(tmp_path):
     assert count == 2
     assert onboarding.get_rating_count(user_id) == 2
     assert not onboarding.has_completed_ratings(user_id)
+
+# ---------- pending onboarding step (issue #39) ----------
+
+@pytest.mark.parametrize(
+    "onboarding_complete,has_favorite_genres,expected",
+    [
+        (True, True, None),
+        (True, False, None),
+        (False, False, GENRES_STEP),
+        (False, True, RATINGS_STEP),
+    ],
+)
+def test_pending_onboarding_step(
+    onboarding_complete, has_favorite_genres, expected
+):
+    # Act
+    step = pending_onboarding_step(onboarding_complete, has_favorite_genres)
+
+    # Assert
+    assert step == expected
+
+
+def test_rating_step_suggests_forty_movies():
+    assert OnboardingService.SUGGESTED_MOVIES == 40

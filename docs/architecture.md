@@ -303,6 +303,10 @@ New users can establish their preferences through two stages:
 
 The interface displays onboarding progress and supports
 navigation to the catalog before completing onboarding.
+The rating stage can return to genre selection, and while
+onboarding is incomplete the catalog offers to resume the
+pending stage (`pending_onboarding_step` in
+`src/services/onboarding_service.py`).
 
 Saved ratings and preferences are used by the recommendation
 system according to its eligibility and fallback rules.

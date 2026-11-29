@@ -31,7 +31,7 @@ from src.ui.keyboard_button import KeyboardButton
 from src.ui.movie_list_navigator import MovieListNavigator
 from src.ui.theme import PRIMARY
 
-from src.services.catalog_service import CatalogService
+from src.services.catalog_service import CatalogService, visible_genres
 from src.services.errors import MovieNotFoundError, ServiceError
 from src.services.rating_service import RatingService
 from src.services.watchlist_service import WatchlistService
@@ -450,7 +450,9 @@ class MovieDetailWindow(QWidget):
         self.title_label.setText(movie.title)
         self.info_label.setText(self._format_info(movie))
         # join() on an empty list gives "", so "or" picks the fallback text.
-        self.genres_label.setText("Genres: " + (", ".join(movie.genres) or "Not available"))
+        self.genres_label.setText(
+            "Genres: " + (", ".join(visible_genres(movie.genres)) or "Not available")
+        )
         self.cast_label.setText("Cast: " + (", ".join(movie.cast_names) or "Not available"))
         self.synopsis_label.setText(movie.synopsis or "No synopsis available.")
         self._load_poster(movie)
