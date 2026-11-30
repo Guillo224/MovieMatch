@@ -8,34 +8,31 @@ RatingService and WatchlistService, so the window never touches SQL.
 
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QThread, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QEvent, Qt, QThread, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QPixmap
-from PyQt6.QtCore import QEvent
-
 from PyQt6.QtWidgets import (
-    QWidget,
-    QLabel,
-    QVBoxLayout,
+    QComboBox,
+    QFrame,
     QHBoxLayout,
+    QLabel,
     QLayout,
     QMessageBox,
-    QComboBox,
     QScrollArea,
-    QFrame,
+    QVBoxLayout,
+    QWidget,
 )
 
 from src.models.movie import Movie
-
-from src.ui.movie_card import MovieCard
-from src.ui.keyboard_button import KeyboardButton
-from src.ui.movie_list_navigator import MovieListNavigator
-from src.ui.theme import PRIMARY
-
 from src.services.catalog_service import CatalogService, visible_genres
 from src.services.errors import MovieNotFoundError, ServiceError
 from src.services.rating_service import RatingService
-from src.services.watchlist_service import WatchlistService
 from src.services.recommendation_service import RecommendationService
+from src.services.watchlist_service import WatchlistService
+from src.ui.keyboard_button import KeyboardButton
+from src.ui.movie_card import MovieCard
+from src.ui.movie_list_navigator import MovieListNavigator
+from src.ui.theme import PRIMARY
+
 
 class HorizontalScrollArea(QScrollArea):
     """Use the mouse wheel to scroll the carousel horizontally."""
@@ -67,7 +64,9 @@ class _SimilarMoviesWorker(QThread):
     def run(self):
         try:
             results = self._service.get_similar_movies(self._movie_id, n=6)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001
+            # Forward unexpected worker failures to the GUI
+            # instead of allowing them to escape the thread.
             self.failed.emit(self._request_id, str(error))
         else:
             self.completed.emit(self._request_id, results)

@@ -19,10 +19,10 @@ import shutil
 import sqlite3
 import zipfile
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
-from src.validation.checks import CheckResult, DEFAULT_RATING_COUNT_THRESHOLD
+from src.validation.checks import DEFAULT_RATING_COUNT_THRESHOLD, CheckResult
 
 # Every table that holds account data, emptied in the catalog-only copy.
 # Children first, users last. foreign_keys is also turned on for that copy,
@@ -78,7 +78,7 @@ def _catalog_content_sha256(connection: sqlite3.Connection) -> str:
         rows = connection.execute(f"SELECT * FROM {table} ORDER BY {order_by}").fetchall()
         for row in rows:
             digest.update(repr(tuple(row)).encode("utf-8"))
-        digest.update(f"--end:{table}--".encode("utf-8"))
+        digest.update(f"--end:{table}--".encode())
     return digest.hexdigest()
 
 
@@ -97,7 +97,7 @@ def _posters_fingerprint(posters_dir: Path) -> tuple[str, int, int]:
         if not path.is_file():
             continue
         file_hash = _sha256_file(path)
-        combined.update(f"{path.name}:{file_hash}\n".encode("utf-8"))
+        combined.update(f"{path.name}:{file_hash}\n".encode())
         total_size += path.stat().st_size
     return combined.hexdigest(), len(files), total_size
 
@@ -140,7 +140,7 @@ class ManifestBuilder:
         posters_hash, poster_count, posters_size = _posters_fingerprint(self._posters_dir)
         return ManifestData(
             dataset_version=self._dataset_version,
-            generated_at=datetime.now(timezone.utc).isoformat(),
+            generated_at=datetime.now(UTC).isoformat(),
             movies_db_path=self._db_path.as_posix(),
             movies_db_size_bytes=self._db_path.stat().st_size,
             catalog_content_sha256=_catalog_content_sha256(connection),

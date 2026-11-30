@@ -2,6 +2,7 @@
 # They check the logic the Catalog screen depends on without opening any
 # window, so they also run in the GitLab CI where there is no screen.
 from unittest.mock import Mock
+
 import pytest
 
 from db.db_init import get_connection

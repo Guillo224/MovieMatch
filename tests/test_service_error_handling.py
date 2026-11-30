@@ -8,9 +8,11 @@ from src.services.errors import InvalidRatingError, MovieNotFoundError, ServiceE
 def test_database_error_defaults_to_service_error_with_message_and_cause():
     database_error = DatabaseError("database unavailable")
 
-    with pytest.raises(ServiceError, match="database unavailable") as raised:
-        with translate_database_errors():
-            raise database_error
+    with (
+        pytest.raises(ServiceError, match="database unavailable") as raised,
+        translate_database_errors(),
+    ):
+        raise database_error
 
     assert raised.value.__cause__ is database_error
 
@@ -23,14 +25,16 @@ def test_database_error_defaults_to_service_error_with_message_and_cause():
     ],
 )
 def test_selected_database_errors_use_specific_translation(database_error, service_error):
-    with pytest.raises(service_error, match=str(database_error)) as raised:
-        with translate_database_errors(
+    with (
+        pytest.raises(service_error, match=str(database_error)) as raised,
+        translate_database_errors(
             {
                 RecordNotFoundError: MovieNotFoundError,
                 InvalidDataError: InvalidRatingError,
             }
-        ):
-            raise database_error
+        ),
+    ):
+        raise database_error
 
     assert raised.value.__cause__ is database_error
 
@@ -38,8 +42,7 @@ def test_selected_database_errors_use_specific_translation(database_error, servi
 def test_unrelated_error_propagates_unchanged():
     error = TypeError("programming error")
 
-    with pytest.raises(TypeError) as raised:
-        with translate_database_errors():
-            raise error
+    with pytest.raises(TypeError) as raised, translate_database_errors():
+        raise error
 
     assert raised.value is error

@@ -1,12 +1,11 @@
 from unittest.mock import Mock
 
 import pytest
-
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
-    QWidget,
-    QVBoxLayout,
     QScrollArea,
+    QVBoxLayout,
+    QWidget,
 )
 
 from src.ui.movie_card import MovieCard

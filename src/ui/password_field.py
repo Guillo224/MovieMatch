@@ -1,14 +1,9 @@
 
-from PyQt6.QtWidgets import (
-    QWidget,
-    QLineEdit,
-    QPushButton,
-    QHBoxLayout,
-    QSizePolicy
-)
-
 from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtWidgets import QHBoxLayout, QLineEdit, QSizePolicy, QWidget
+
 from src.ui.keyboard_button import KeyboardButton
+
 
 class PasswordField(QWidget):
     """Reusable password input with a visibility toggle."""

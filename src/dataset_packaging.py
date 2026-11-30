@@ -23,7 +23,6 @@ from pathlib import Path
 
 from db.db_init import get_connection
 from src.validation.checks import (
-    DEFAULT_RATING_COUNT_THRESHOLD,
     DataSanityCheck,
     IntegrityCheck,
     MetadataCompletenessCheck,
@@ -32,8 +31,16 @@ from src.validation.checks import (
     RowCountCheck,
     TmdbMappingCheck,
 )
-from src.validation.config import resolve_assets_dir, resolve_data_dir, resolve_placeholder_poster_path
-from src.validation.packaging import ManifestBuilder, create_catalog_only_copy, create_distribution_archive
+from src.validation.config import (
+    resolve_assets_dir,
+    resolve_data_dir,
+    resolve_placeholder_poster_path,
+)
+from src.validation.packaging import (
+    ManifestBuilder,
+    create_catalog_only_copy,
+    create_distribution_archive,
+)
 from src.validation.report import ValidationReport, render_console, write_json
 from src.validation.validator import DatasetValidator
 

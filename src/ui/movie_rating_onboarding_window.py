@@ -1,23 +1,24 @@
 
 """Movie rating screen for MovieMatch onboarding (FR-08)."""
 
+import itertools
 from pathlib import Path
 
-from PyQt6.QtCore import pyqtSignal, Qt
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QWidget,
-    QLabel,
-    QVBoxLayout,
-    QHBoxLayout,
     QComboBox,
-    QScrollArea,
     QFrame,
+    QHBoxLayout,
+    QLabel,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
 )
 
 from src.models.movie import Movie
 from src.services.rating_service import SUPPORTED_RATINGS
-from src.ui.movie_card import MovieCard
 from src.ui.keyboard_button import KeyboardButton
+from src.ui.movie_card import MovieCard
 from src.ui.theme import PRIMARY
 
 SAVED_AUTOMATICALLY = "Your ratings are saved automatically."
@@ -324,9 +325,7 @@ class MovieRatingOnboardingWindow(QWidget):
             self.continue_button,
         ])
 
-        for current, following in zip(
-            focus_widgets, focus_widgets[1:]
-        ):
+        for current, following in itertools.pairwise(focus_widgets):
             self.setTabOrder(current, following)
 
         if focus_widgets:

@@ -1,27 +1,28 @@
 
 from pathlib import Path
 
-from PyQt6.QtCore import pyqtSignal, Qt
-from PyQt6.QtGui import QShortcut, QKeySequence
-
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
-    QWidget,
-    QVBoxLayout,
-    QHBoxLayout,
-    QLineEdit,
     QComboBox,
-    QLabel,
-    QScrollArea,
-    QMessageBox,
     QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
 )
 
-from src.services.catalog_service import CatalogService, PAGE_SIZE
-from src.ui.movie_card_utils import create_movie_card
+from src.services.catalog_service import PAGE_SIZE, CatalogService
+from src.services.errors import ServiceError
 from src.ui.keyboard_button import KeyboardButton
+from src.ui.layout_utils import clear_layout
+from src.ui.movie_card_utils import create_movie_card
 from src.ui.movie_list_navigator import MovieListNavigator
 from src.ui.theme import PRIMARY
-from src.ui.layout_utils import clear_layout
+
 
 class CatalogWindow(QWidget):
     open_account = pyqtSignal()
@@ -306,15 +307,16 @@ class CatalogWindow(QWidget):
         try:
             genres = self.catalog_service.get_genres()
 
-            for genre in genres:
-                self.genre_filter.addItem(genre, genre)
-
-        except Exception as error:
+        except ServiceError as error:
             QMessageBox.critical(
                 self,
                 "Database Error",
                 f"Unable to load genres: {error}",
             )
+            return
+
+        for genre in genres:
+            self.genre_filter.addItem(genre, genre)
 
     def clear_results(self):
         self.movie_navigator.clear()
@@ -334,54 +336,55 @@ class CatalogWindow(QWidget):
                 page_size=self.page_size,
             )
 
-            self.clear_results()
+        except (ServiceError, ValueError) as error:
+            QMessageBox.critical(
+                self,
+                "Search Error",
+                f"Unable to search movies: {error}",
+            )
+            return
 
-            if not movies:
-                self.status_label.setText(
-                    "No movies found."
-                )
+        self.clear_results()
 
-                self.previous_button.setEnabled(
-                    self.current_page > 0
-                )
-
-                self.next_button.setEnabled(False)
-                return
-
-            for movie in movies:
-                card = create_movie_card(
-                    movie,
-                    self.dataset_root,
-                    self.movie_selected.emit,
-                )
-
-                self.results_layout.addWidget(card)
-                self.movie_navigator.add_card(card)
-
-            self.results_layout.addStretch()
-
-            self.page_label.setText(
-                f"Page {self.current_page + 1}"
+        if not movies:
+            self.status_label.setText(
+                "No movies found."
             )
 
             self.previous_button.setEnabled(
                 self.current_page > 0
             )
 
-            self.next_button.setEnabled(
-                len(movies) == self.page_size
+            self.next_button.setEnabled(False)
+            return
+
+        for movie in movies:
+            card = create_movie_card(
+                movie,
+                self.dataset_root,
+                self.movie_selected.emit,
             )
 
-            self.status_label.setText(
-                f"Showing {len(movies)} movie(s)."
-            )
+            self.results_layout.addWidget(card)
+            self.movie_navigator.add_card(card)
 
-        except Exception as error:
-            QMessageBox.critical(
-                self,
-                "Search Error",
-                f"Unable to search movies: {error}",
-            )
+        self.results_layout.addStretch()
+
+        self.page_label.setText(
+            f"Page {self.current_page + 1}"
+        )
+
+        self.previous_button.setEnabled(
+            self.current_page > 0
+        )
+
+        self.next_button.setEnabled(
+            len(movies) == self.page_size
+        )
+
+        self.status_label.setText(
+            f"Showing {len(movies)} movie(s)."
+        )
 
     def new_search(self, _index=None):
         self.current_page = 0

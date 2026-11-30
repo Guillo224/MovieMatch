@@ -210,7 +210,8 @@ class RecommendationService:
         rejected too, since True would otherwise be looked up as movie 1.
         """
         if isinstance(movie_id, bool) or not isinstance(movie_id, int):
-            raise ValueError("movie_id must be an integer.")
+            # Preserve the existing ValueError contract for invalid movie IDs.
+            raise ValueError("movie_id must be an integer.")  # noqa: TRY004
         _check_n(n)
 
         matrix = self.feature_matrix

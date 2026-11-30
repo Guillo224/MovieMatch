@@ -1,9 +1,8 @@
 
 """Centralized visual theme for MovieMatch."""
 
-from PyQt6.QtGui import QFont, QColor, QPalette
+from PyQt6.QtGui import QColor, QFont, QPalette
 from PyQt6.QtWidgets import QApplication
-
 
 # ==================================================
 # DESIGN TOKENS

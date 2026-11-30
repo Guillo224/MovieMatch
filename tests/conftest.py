@@ -1,7 +1,8 @@
 # Shared fixtures for the recommendation engine tests (issue #14).
 
-import pytest
 from types import SimpleNamespace
+
+import pytest
 
 from src.models.movie import Movie
 

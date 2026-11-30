@@ -1,11 +1,12 @@
 import os
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import threading
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QLabel
+from PyQt6.QtWidgets import QLabel
 
 from src.models.movie import Movie
 from src.models.recommendation import Recommendation, RecommendationResult
@@ -128,30 +129,50 @@ def test_keyboard_navigation_selects_recommendation_and_refreshes(qtbot):
 
     window = RecommendationsWindow(Service())
     qtbot.addWidget(window)
+
     window.show()
+    window.activateWindow()
+    qtbot.waitUntil(window.isActiveWindow)
+
     selected = []
     window.movie_selected.connect(selected.append)
+
     window.set_user(1)
     window.refresh()
+
     qtbot.waitUntil(lambda: len(window.movie_navigator.cards) == 3)
+
     window.movie_navigator.focus_card(0)
+    qtbot.waitUntil(lambda: window.movie_navigator.cards[0].hasFocus())
+
     qtbot.keyClick(window.movie_navigator.cards[0], Qt.Key.Key_Down)
-    assert window.movie_navigator.cards[1].hasFocus()
+    qtbot.waitUntil(lambda: window.movie_navigator.cards[1].hasFocus())
+
     assert len(window.movie_navigator.cards) == 3
+
     qtbot.keyClick(window.movie_navigator.cards[1], Qt.Key.Key_Home)
-    assert window.movie_navigator.cards[0].hasFocus()
+    qtbot.waitUntil(lambda: window.movie_navigator.cards[0].hasFocus())
+
     qtbot.keyClick(window.movie_navigator.cards[0], Qt.Key.Key_End)
-    assert window.movie_navigator.cards[-1].hasFocus()
+    qtbot.waitUntil(lambda: window.movie_navigator.cards[-1].hasFocus())
+
     qtbot.keyClick(window.movie_navigator.cards[-1], Qt.Key.Key_Return)
     assert selected == [12]
+
     window.refresh()
     qtbot.waitUntil(lambda: len(window.movie_navigator.cards) == 3)
+
     window.movie_navigator.focus_card(0)
+    qtbot.waitUntil(lambda: window.movie_navigator.cards[0].hasFocus())
+
     qtbot.keyClick(window.movie_navigator.cards[0], Qt.Key.Key_Down)
-    assert window.movie_navigator.cards[1].hasFocus()
+    qtbot.waitUntil(lambda: window.movie_navigator.cards[1].hasFocus())
+
     window.set_user(None)
     assert window.movie_navigator.cards == []
+
     back = []
     window.back_to_catalog.connect(lambda: back.append(True))
+
     qtbot.keyClick(window, Qt.Key.Key_Escape)
     assert back == [True]

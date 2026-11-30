@@ -1,13 +1,12 @@
 import pytest
-
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QImage
 from PyQt6.QtWidgets import QApplication, QLabel
 
 from src.models.movie import Movie
+from src.services.catalog_service import CatalogService  # For catalog testing
 from src.ui.catalog_window import CatalogWindow
 from src.ui.movie_card import MovieCard
-from src.services.catalog_service import CatalogService # For catalog testing
 
 
 @pytest.fixture(scope="module")
