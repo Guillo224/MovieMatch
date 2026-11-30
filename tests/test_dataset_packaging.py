@@ -8,7 +8,11 @@ import zipfile
 import pytest
 
 from db.db_init import get_connection
-from src.validation.packaging import ManifestBuilder, create_catalog_only_copy, create_distribution_archive
+from src.validation.packaging import (
+    ManifestBuilder,
+    create_catalog_only_copy,
+    create_distribution_archive,
+)
 
 
 @pytest.fixture

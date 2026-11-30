@@ -23,16 +23,16 @@ from src.recommendation.similarity import cosine_scores, top_n
 
 __all__ = [
     "EXCLUDED_GENRES",
+    "FAVORITE_GENRE_WEIGHT",
     "MIN_RATINGS",
     "FeatureMatrix",
-    "build_feature_matrix",
-    "build_genre_vocabulary",
-    "validate_feature_matrix",
-    "FAVORITE_GENRE_WEIGHT",
     "blend_profiles",
+    "build_feature_matrix",
     "build_genre_profile",
+    "build_genre_vocabulary",
     "build_user_profile",
-    "usable_favorite_genres",
     "cosine_scores",
     "top_n",
+    "usable_favorite_genres",
+    "validate_feature_matrix",
 ]

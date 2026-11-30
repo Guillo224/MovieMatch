@@ -3,19 +3,19 @@
 
 from pathlib import Path
 
-from PyQt6.QtCore import QThread, pyqtSignal, pyqtSlot, Qt
+from PyQt6.QtCore import Qt, QThread, pyqtSignal, pyqtSlot
 from PyQt6.QtWidgets import (
-    QWidget,
-    QVBoxLayout,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QScrollArea,
-    QFrame,
+    QVBoxLayout,
+    QWidget,
 )
 
 from src.services.recommendation_service import RecommendationService
-from src.ui.movie_card import MovieCard
 from src.ui.keyboard_button import KeyboardButton
+from src.ui.movie_card import MovieCard
 from src.ui.movie_list_navigator import MovieListNavigator
 from src.ui.theme import PRIMARY
 
@@ -35,7 +35,9 @@ class _RecommendationWorker(QThread):
             result = self._service.get_recommendations(
                 self._user_id, n=10
             )
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001
+            # Forward unexpected worker failures to the GUI
+            # instead of allowing them to escape the thread.
             self.failed.emit(self._request_id, str(error))
         else:
             self.completed.emit(self._request_id, result)

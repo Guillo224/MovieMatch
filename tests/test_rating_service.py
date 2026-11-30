@@ -1,6 +1,7 @@
 # Tests for RatingService (issue #15): the half-star rule on top of
 # RatingRepository. Each test uses a fresh temporary database.
 from unittest.mock import Mock
+
 import pytest
 
 from src.database.errors import DatabaseError, InvalidDataError

@@ -2,13 +2,14 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-import pytest
-from PyQt6.QtWidgets import QApplication,QLineEdit
-
-from src.ui.catalog_window import CatalogWindow
-from src.ui.account_window import AccountWindow
-from src.services.catalog_service import CatalogService
 from unittest.mock import Mock
+
+import pytest
+from PyQt6.QtWidgets import QApplication, QLineEdit
+
+from src.services.catalog_service import CatalogService
+from src.ui.account_window import AccountWindow
+from src.ui.catalog_window import CatalogWindow
 
 
 @pytest.fixture(scope="module")

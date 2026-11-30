@@ -1,13 +1,14 @@
 # Tests for WatchlistService (issue #15). Each test uses a fresh
 # temporary database.
 from unittest.mock import Mock
+
 import pytest
 
+from src.database.errors import DatabaseError
 from src.database.movie_repository import MovieRepository
 from src.database.user_repository import UserRepository
 from src.database.watchlist_repository import WatchlistRepository
 from src.models.movie import Movie
-from src.database.errors import DatabaseError
 from src.services.errors import ServiceError
 from src.services.watchlist_service import WatchlistService
 

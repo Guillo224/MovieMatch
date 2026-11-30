@@ -12,7 +12,7 @@ import argparse
 import csv
 import math
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import requests
@@ -319,7 +319,7 @@ def main() -> None:
                     (synopsis, "|".join(cast_names) if cast_names else None, poster_rel, movie_id)
                 )
             progress_batch.append(
-                (movie_id, tmdb_id, status, datetime.now(timezone.utc).isoformat())
+                (movie_id, tmdb_id, status, datetime.now(UTC).isoformat())
             )
 
             if len(update_batch) >= BATCH_SIZE or len(progress_batch) >= BATCH_SIZE or i == len(pending):

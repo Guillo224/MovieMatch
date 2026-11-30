@@ -1,6 +1,6 @@
 
-from pathlib import Path
 from collections.abc import Callable
+from pathlib import Path
 
 from src.models.movie import Movie
 from src.ui.movie_card import MovieCard

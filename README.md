@@ -301,13 +301,39 @@ The automated test suite verifies:
 
 ### Development Verification
 
-| Verification | Result |
-|---|---|
+| Development Stage | Regression Results |
+|---|---:|
 | Pre-redesign regression baseline | 637 passed |
 | Targeted GUI regression | 173 passed |
 | Full GUI redesign regression | 667 passed |
 | Service refactoring and submission package regression | 642 passed |
-| Final integrated regression | 672 passed |
+| Integrated GUI and service regression | 672 passed |
+| Pre-cleanup final integration baseline | 731 passed |
+| Final code quality and regression audit | 734 passed |
+
+### Final Quality Assurance Results
+
+The final automated regression and static analysis audit was completed on November 29, 2026.
+
+| Metric | Final Result |
+|---|---:|
+| Total collected tests | 738 |
+| Passed | 734 |
+| Skipped | 3 |
+| Expected failures | 1 |
+| Unexpected failures | 0 |
+| Regression execution time | 80.03 seconds |
+| Initial Ruff violations | 80 |
+| Final reported Ruff violations | 0 |
+| Git whitespace errors | 0 |
+
+The final code quality audit addressed dead code, unused imports, redundant operations, exception handling, inconsistent code organization, and GUI test synchronization.
+
+Three dataset-dependent tests were skipped because a populated movie database was unavailable at the expected location in the testing environment. One expected failure remains associated with repository-level half-star rating validation. This constraint is enforced by the service layer.
+
+Three intentional, localized Ruff suppressions were retained to preserve established exception contracts and worker-thread error handling.
+
+For a detailed record of the refactorings and their verification, see [Refactoring Log](docs/refactoring-log.md).
 
 These results represent historical verification of the respective
 development branches. GitLab CI provides additional automated

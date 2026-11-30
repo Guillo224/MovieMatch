@@ -1,5 +1,5 @@
-from PyQt6.QtWidgets import QWidget, QStyle, QStyleOption
 from PyQt6.QtGui import QPainter
+from PyQt6.QtWidgets import QStyle, QStyleOption, QWidget
 
 
 class StyledWidget(QWidget):

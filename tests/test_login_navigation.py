@@ -1,5 +1,6 @@
-from unittest.mock import Mock # Simulates behavior
+import itertools
 from types import SimpleNamespace
+from unittest.mock import Mock  # Simulates behavior
 
 import pytest
 from PyQt6.QtCore import Qt
@@ -153,7 +154,7 @@ def test_login_tab_order(login_window, qtbot):
         timeout=2000,
     )
 
-    for current, following in zip(widgets, widgets[1:]):
+    for current, following in itertools.pairwise(widgets):
         qtbot.keyClick(current, Qt.Key.Key_Tab)
         assert following.hasFocus()
 
@@ -176,7 +177,7 @@ def test_login_reverse_tab_order(login_window, qtbot):
         timeout=2000,
     )
 
-    for current, following in zip(widgets, widgets[1:]):
+    for current, following in itertools.pairwise(widgets):
         qtbot.keyClick(
             current,
             Qt.Key.Key_Tab,

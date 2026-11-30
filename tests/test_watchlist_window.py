@@ -4,8 +4,8 @@ from unittest.mock import Mock
 import pytest
 from PyQt6.QtCore import Qt
 
-from src.ui.watchlist_window import WatchlistWindow
 from src.ui.movie_card import MovieCard
+from src.ui.watchlist_window import WatchlistWindow
 
 
 def make_movie(movie_id):

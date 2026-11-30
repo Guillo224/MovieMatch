@@ -1,13 +1,13 @@
 
 from pathlib import Path
 
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import (
-    QLabel,
     QHBoxLayout,
+    QLabel,
     QVBoxLayout,
 )
-from PyQt6.QtGui import QPixmap
-from PyQt6.QtCore import Qt, pyqtSignal
 
 from src.models.movie import Movie
 from src.services.catalog_service import visible_genres

@@ -8,8 +8,8 @@ never touches SQL. Dependencies only go one way: ui -> services -> database.
 from src.database.errors import RecordNotFoundError
 from src.models.movie import Movie
 from src.recommendation.feature_vectors import EXCLUDED_GENRES
-from src.services.errors import MovieNotFoundError
 from src.services.error_handling import translate_database_errors
+from src.services.errors import MovieNotFoundError
 
 # How many movies the Catalog shows per page.
 PAGE_SIZE = 50

@@ -5,37 +5,34 @@ from pathlib import Path
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 
-from src.database.user_repository import UserRepository
-from src.database.movie_repository import MovieRepository
 from src.database.favorite_genre_repository import FavoriteGenreRepository
+from src.database.movie_repository import MovieRepository
 from src.database.rating_repository import RatingRepository
+from src.database.user_repository import UserRepository
 from src.database.watchlist_repository import WatchlistRepository
-
 from src.services.auth_service import AuthService
 from src.services.catalog_service import CatalogService
-from src.services.rating_service import RatingService
-from src.services.watchlist_service import WatchlistService
 from src.services.onboarding_service import (
     GENRES_STEP,
     OnboardingService,
     pending_onboarding_step,
 )
+from src.services.rating_service import RatingService
 from src.services.recommendation_service import RecommendationService
-
-from src.ui.login_window import LoginWindow
-from src.ui.register_window import RegisterWindow
+from src.services.watchlist_service import WatchlistService
 from src.ui.account_window import AccountWindow
 from src.ui.catalog_window import CatalogWindow
+from src.ui.login_window import LoginWindow
 from src.ui.movie_detail_window import MovieDetailWindow
-from src.ui.onboarding_window import OnboardingWindow
-from src.ui.recommendations_window import RecommendationsWindow
-from src.ui.watchlist_window import WatchlistWindow
-from src.ui.theme import apply_theme
-from src.ui.window_utils import switch_window
-
 from src.ui.movie_rating_onboarding_window import (
     MovieRatingOnboardingWindow,
 )
+from src.ui.onboarding_window import OnboardingWindow
+from src.ui.recommendations_window import RecommendationsWindow
+from src.ui.register_window import RegisterWindow
+from src.ui.theme import apply_theme
+from src.ui.watchlist_window import WatchlistWindow
+from src.ui.window_utils import switch_window
 
 APP_ICON_PATH = Path(__file__).resolve().parent.parent / "assets" / "app_logo.jpg"
 WINDOWS_APP_ID = "coen3410.moviematch"

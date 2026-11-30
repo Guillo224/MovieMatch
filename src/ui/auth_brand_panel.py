@@ -6,15 +6,14 @@ from pathlib import Path
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import (
-    QWidget,
-    QLabel,
     QFrame,
-    QVBoxLayout,
     QHBoxLayout,
+    QLabel,
+    QVBoxLayout,
+    QWidget,
 )
 
 from src.ui.theme import PRIMARY
-
 
 LOGO_PATH = (
     Path(__file__).resolve().parents[2]

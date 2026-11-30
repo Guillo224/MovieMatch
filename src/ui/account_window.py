@@ -1,26 +1,28 @@
 
+import itertools
 from pathlib import Path
 
-from PyQt6.QtCore import pyqtSignal, Qt
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QWidget,
-    QLabel,
-    QVBoxLayout,
+    QFrame,
     QHBoxLayout,
+    QLabel,
+    QLayout,
     QMessageBox,
     QScrollArea,
-    QFrame,
-    QLayout,
+    QVBoxLayout,
+    QWidget,
 )
 
 from src.models.user import User
 from src.services.auth_service import AuthService
+from src.services.errors import ServiceError
 from src.services.watchlist_service import WatchlistService
-from src.ui.movie_card_utils import create_movie_card
-from src.ui.password_field import PasswordField
-from src.ui.layout_utils import clear_layout
 from src.ui.keyboard_button import KeyboardButton
+from src.ui.layout_utils import clear_layout
+from src.ui.movie_card_utils import create_movie_card
 from src.ui.movie_list_navigator import MovieListNavigator
+from src.ui.password_field import PasswordField
 from src.ui.theme import PRIMARY
 
 
@@ -493,9 +495,7 @@ class AccountWindow(QWidget):
             self.delete_button,
         ]
 
-        for current, following in zip(
-            widgets, widgets[1:]
-        ):
+        for current, following in itertools.pairwise(widgets):
             self.setTabOrder(current, following)
 
         self.setTabOrder(widgets[-1], widgets[0])
@@ -520,7 +520,7 @@ class AccountWindow(QWidget):
                 self.user.user_id
             )
 
-        except Exception:
+        except ServiceError:
             self.saved_count_label.setText("—")
 
             self.watchlist_status.setText(

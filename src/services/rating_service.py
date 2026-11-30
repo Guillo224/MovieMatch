@@ -9,8 +9,8 @@ from RatingRepository, so both services work on the same data.
 
 from src.database.errors import InvalidDataError
 from src.models.rating import Rating
-from src.services.errors import InvalidRatingError
 from src.services.error_handling import translate_database_errors
+from src.services.errors import InvalidRatingError
 
 # The ratings a user can pick: 0.5, 1.0, 1.5 ... 5.0 (half stars).
 # The team chose this finer scale over plain 1-5, and it still covers 1-5.

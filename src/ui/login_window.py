@@ -1,20 +1,20 @@
 
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QWidget,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
-    QVBoxLayout,
-    QHBoxLayout,
     QMessageBox,
-    QSizePolicy,
     QScrollArea,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
 )
-from PyQt6.QtCore import pyqtSignal, Qt
 
 from src.services.auth_service import AuthService
 from src.ui.auth_brand_panel import AuthBrandPanel
-from src.ui.password_field import PasswordField
 from src.ui.keyboard_button import KeyboardButton
+from src.ui.password_field import PasswordField
 
 
 class LoginWindow(QWidget):
