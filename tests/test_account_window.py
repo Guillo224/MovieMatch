@@ -4,8 +4,10 @@ from unittest.mock import Mock
 import pytest
 from PyQt6.QtCore import Qt
 
+from src.services.errors import ServiceError
 from src.ui.account_window import AccountWindow
 from src.ui.movie_card import MovieCard
+
 
 def make_movie(movie_id):
     return SimpleNamespace(
@@ -332,7 +334,6 @@ def test_watchlist_preview_horizontal_navigation(
 
     assert blocker.args == [1]
 
-
 def test_watchlist_preview_loading_error(account):
     window, service = account
 
@@ -346,8 +347,8 @@ def test_watchlist_preview_loading_error(account):
 
     assert window.saved_count_label.text() == "2"
 
-    # Simulate a subsequent service failure.
-    service.get_watchlist.side_effect = RuntimeError(
+    # Simulate a subsequent service-layer failure.
+    service.get_watchlist.side_effect = ServiceError(
         "Unable to retrieve movies"
     )
 
@@ -361,3 +362,22 @@ def test_watchlist_preview_loading_error(account):
     assert window.watchlist_scroll.isHidden()
     assert get_preview_cards(window) == []
     assert window.watchlist_navigator.cards == []
+
+@pytest.mark.parametrize(
+    "error_type",
+    [RuntimeError, TypeError, AttributeError],
+)
+def test_watchlist_preview_propagates_unexpected_errors(
+    account, error_type
+):
+    window, service = account
+
+    service.get_watchlist.side_effect = error_type(
+        "Unexpected programming error"
+    )
+
+    with pytest.raises(
+        error_type,
+        match="Unexpected programming error",
+    ):
+        window.refresh_watchlist_preview()

@@ -1,15 +1,15 @@
-from src.database.user_repository import UserRepository
-from src.database.movie_repository import MovieRepository
-from src.database.rating_repository import RatingRepository
-from src.services.rating_service import RatingService
 import pytest
 
+from src.database.movie_repository import MovieRepository
+from src.database.rating_repository import RatingRepository
+from src.database.user_repository import UserRepository
 from src.services.onboarding_service import (
     GENRES_STEP,
     RATINGS_STEP,
     OnboardingService,
     pending_onboarding_step,
 )
+from src.services.rating_service import RatingService
 
 
 def create_test_services(tmp_path):

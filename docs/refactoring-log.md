@@ -149,3 +149,58 @@ No unexpected test failures were reported during final integration.
 | Replace Magic Number with Constant (#39) | `src/main.py`, `show_rating_onboarding`; `src/services/onboarding_service.py` | Literal `limit=20` → `OnboardingService.SUGGESTED_MOVIES = 40`, next to `REQUIRED_RATINGS` | Magic number | Yes: 734 passed, 1 xfailed |
 | Remove Duplicated Code (#39) | `src/ui/onboarding_window.py`, `__init__` | The window filtered `"(no genres listed)"` on its own, a partial copy of `EXCLUDED_GENRES` that missed IMAX → `CatalogService.get_genres()` filters with `visible_genres()`, which reuses `EXCLUDED_GENRES`; the window only drops empty names | Duplicated knowledge | Yes: 734 passed, 1 xfailed |
 | Extract Method (#39) | `src/ui/movie_rating_onboarding_window.py`, `set_progress()`; `src/main.py` | The same `"Movies rated: {min(count, 5)} / 5"` text was built in four handlers of `main.py`, with the literal `5` → one window method that takes the count and `OnboardingService.REQUIRED_RATINGS`, and also says "You can finish now or keep rating." once five movies are rated | Duplicated code / Magic number | Yes: 734 passed, 1 xfailed |
+
+## Final Code Quality and Refactoring Audit
+
+A final static analysis audit was conducted using Ruff to identify remaining code smells, unnecessary dependencies, redundant operations, and inconsistencies in the source code and automated tests. The initial audit identified 80 lint violations.
+
+| Name | Location | Before → After | Code Smell | Test Verification |
+|---|---|---|---|---|
+| Remove Dead Code | `tests/test_movie_card.py` | Removed the obsolete local `make_movie()` factory in favor of the shared fixture from `conftest.py`. | Dead Code, Duplicated Code | 43 targeted tests passed. |
+| Remove Unused Imports | Source and test modules | Removed three initially unused imports and two additional imports made redundant by UTC syntax modernization. | Unnecessary Dependencies, Dead Code | 104 targeted tests passed for the initial removal; subsequent regression verification performed. |
+| Simplify Iteration Logic | Account and onboarding windows; login and registration navigation tests | Replaced six adjacent-element `zip()` operations with `itertools.pairwise()`, eliminating unnecessary sequence slicing. | Unnecessary Complexity | 120 targeted tests passed. |
+| Rename Variable | `tests/test_movie_detail_window.py` | Added underscore prefixes to four intentionally unused unpacked variables. | Unclear Intent | Movie detail regression tests passed. |
+| Organize Imports | Source and test modules | Standardized import ordering and grouping throughout the project. | Inconsistent Code Organization |Final regression: 734 passed, 3 skipped, 1 xfailed. |
+| Simplify Expression | `src/tmdb_enrichment.py`, `src/validation/packaging.py` | Replaced legacy UTC timezone references with `datetime.UTC` and removed redundant imports. | Redundant Syntax | Targeted regression tests passed. |
+| Remove Redundant Arguments | Affected source and test modules | Removed explicit UTF-8 encoding arguments where Python already uses UTF-8 by default. | Redundant Code | Final full-suite verification pending. |
+| Simplify Context Managers | `tests/test_service_error_handling.py` | Combined three nested context managers while preserving their execution order and exception-handling behavior. | Unnecessary Nesting | Targeted regression tests passed. |
+| Make Default Behavior Explicit | `tests/test_persistence_restart.py`, `tests/test_rating_recommendation_flow.py` | Explicitly specified `check=False` in subprocess calls, preserving the existing default behavior. | Implicit Configuration | Persistence and recommendation regression tests passed. |
+| Stabilize GUI Test | `tests/test_recommendations_window.py` | Added explicit window activation and condition-based waits for keyboard focus acquisition and transfer. Preserved all original behavioral expectations. | Timing-dependent Test | Six consecutive isolated executions and full regression passed. |
+### Exception-Handling Improvements
+
+The following corrections were performed alongside the behavior-preserving refactorings.
+
+| Location | Improvement | Verification |
+|---|---|---|
+| Account, catalog, and watchlist windows | Replaced broad exception handlers with specific service-layer exceptions and applicable validation exceptions. | Targeted regression tests passed. |
+| `tests/test_account_window.py` | Updated the simulated service failure to use `ServiceError` and added three parameterized cases verifying that unexpected exceptions propagate during direct method calls. | Three additional regression cases passed. |
+| Movie detail and recommendation workers | Retained broad exception handlers at worker-thread boundaries to forward unexpected failures to the GUI. Documented these intentional exceptions using localized Ruff suppressions. | Worker regression tests passed. |
+| `src/services/recommendation_service.py` | Preserved the established `ValueError` contract for invalid movie identifiers through a documented, localized Ruff suppression. | Existing exception contract retained. |
+
+These changes improve maintainability, readability, and consistency while preserving established application contracts wherever possible. Exception-handling corrections intentionally distinguish expected service failures from unexpected programming errors.
+
+### Final Verification
+
+The final code quality audit was completed successfully on November 29, 2026.
+
+| Metric | Initial Baseline | Final Result |
+|---|---:|---:|
+| Passing tests | 731 | 734 |
+| Unexpected test failures | 0 | 0 |
+| Skipped tests | 3 | 3 |
+| Expected failures | 1 | 1 |
+| Reported Ruff violations | 80 | 0 |
+
+The final regression suite completed in 80.03 seconds, with no unexpected failures. Git whitespace validation also passed.
+
+Three dataset-dependent tests were skipped because a populated movie database was unavailable at the expected location in the testing environment. One expected failure remains documented for repository-level half-star rating validation, which is enforced at the service layer.
+
+Three localized Ruff suppressions were intentionally retained to preserve established exception contracts and worker-thread error handling.
+
+The final audit improved code maintainability, consistency, exception handling, and automated test reliability without introducing new application features.
+
+### Usability Corrections
+
+| Location | Improvement | Verification |
+|---|---|---|
+| `src/ui/register_window.py`, `tests/test_register_navigation.py` | Displayed the existing 72-byte password limit and updated the corresponding GUI test. | 79 targeted tests passed; full regression passed. |

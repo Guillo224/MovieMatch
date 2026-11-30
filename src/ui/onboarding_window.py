@@ -1,17 +1,19 @@
 
 """Favorite-genre selection screen for MovieMatch (FR-08)."""
 
-from PyQt6.QtCore import pyqtSignal, Qt, QEvent
+import itertools
+
+from PyQt6.QtCore import QEvent, Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QWidget,
-    QLabel,
-    QVBoxLayout,
+    QCheckBox,
+    QFrame,
     QGridLayout,
     QHBoxLayout,
-    QCheckBox,
+    QLabel,
     QMessageBox,
-    QFrame,
     QScrollArea,
+    QVBoxLayout,
+    QWidget,
 )
 
 from src.ui.keyboard_button import KeyboardButton
@@ -190,9 +192,7 @@ class OnboardingWindow(QWidget):
         # Preserve keyboard navigation
         checkboxes = list(self.genre_checkboxes.values())
 
-        for current, following in zip(
-            checkboxes, checkboxes[1:]
-        ):
+        for current, following in itertools.pairwise(checkboxes):
             self.setTabOrder(current, following)
 
         if checkboxes:

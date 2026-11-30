@@ -2,7 +2,7 @@ import bcrypt
 import pytest
 
 from src.database.user_repository import UserRepository
-from src.services.auth_service import AuthService, PASSWORD_SYMBOLS
+from src.services.auth_service import PASSWORD_SYMBOLS, AuthService
 
 # Meets every registration rule (issue #38).
 VALID_PASSWORD = "Movie#Match1"

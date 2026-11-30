@@ -1,24 +1,25 @@
 
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QWidget,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
-    QVBoxLayout,
-    QHBoxLayout,
     QMessageBox,
-    QSizePolicy,
     QScrollArea,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
 )
-from PyQt6.QtCore import pyqtSignal, Qt
 
-from src.ui.auth_brand_panel import AuthBrandPanel
-from src.ui.password_field import PasswordField
-from src.ui.keyboard_button import KeyboardButton
 from src.services.auth_service import (
-    AuthService,
+    MAX_PASSWORD_BYTES,
     MIN_PASSWORD_LENGTH,
     PASSWORD_SYMBOLS,
+    AuthService,
 )
+from src.ui.auth_brand_panel import AuthBrandPanel
+from src.ui.keyboard_button import KeyboardButton
+from src.ui.password_field import PasswordField
 
 
 class RegisterWindow(QWidget):
@@ -86,6 +87,7 @@ class RegisterWindow(QWidget):
         self.password_requirements = QLabel(
             "Password requirements:\n"
             f"• At least {MIN_PASSWORD_LENGTH} characters\n"
+            f"• No more than {MAX_PASSWORD_BYTES} bytes (UTF-8)\n"
             "• Uppercase and lowercase letters\n"
             "• At least one digit (0-9)\n"
             f"• At least one symbol: {' '.join(PASSWORD_SYMBOLS)}\n"

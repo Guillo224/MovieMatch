@@ -1,12 +1,13 @@
 
+import itertools
 from unittest.mock import Mock
 
 import pytest
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QMessageBox
 
-from src.ui.register_window import RegisterWindow
 from src.services.auth_service import AuthService
+from src.ui.register_window import RegisterWindow
 
 
 @pytest.fixture
@@ -36,20 +37,17 @@ def test_register_username_accessible_name(register_window):
 
     assert window.username_input.accessibleName() == "Username"
 
-
 def test_password_hint_lists_the_registration_rules(register_window):
     window, _ = register_window
 
     hint = window.password_requirements.text()
 
     assert "At least 8 characters" in hint
+    assert "No more than 72 bytes (UTF-8)" in hint
     assert "Uppercase and lowercase letters" in hint
     assert "digit (0-9)" in hint
     assert "@ ! # $ % &" in hint
     assert "Different from your username" in hint
-    # The bcrypt byte limit is enforced, but it is not shown to the user.
-    assert "72" not in hint
-
 
 @pytest.mark.parametrize("reverse", [False, True])
 def test_register_tab_order(register_window, qtbot, reverse):
@@ -78,7 +76,7 @@ def test_register_tab_order(register_window, qtbot, reverse):
         timeout=2000,
     )
 
-    for current, following in zip(widgets, widgets[1:]):
+    for current, following in itertools.pairwise(widgets):
         qtbot.keyClick(
             current,
             Qt.Key.Key_Tab,

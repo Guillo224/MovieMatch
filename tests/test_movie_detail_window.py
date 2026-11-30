@@ -3,6 +3,7 @@
 
 import os
 from unittest.mock import Mock, call
+
 # "offscreen" lets Qt build windows without a real screen, so these tests
 # also run in the GitLab CI. Must be set before Qt starts.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -23,6 +24,7 @@ from src.services.errors import MovieNotFoundError, ServiceError
 from src.services.rating_service import RatingService
 from src.services.watchlist_service import WatchlistService
 from src.ui.movie_detail_window import MovieDetailWindow
+
 
 @pytest.fixture(scope="module")
 def app():
@@ -320,6 +322,7 @@ def test_details_tab_and_shift_tab_traversal(app, service, tmp_path, user_id, qt
 
 def test_details_buttons_and_similar_cards_are_keyboard_accessible(app, service, qtbot):
     from types import SimpleNamespace
+
     from PyQt6.QtCore import Qt
 
     class Similar:
@@ -345,6 +348,7 @@ def test_similar_carousel_uses_horizontal_keys_and_cleans_up_on_refresh(
     app, service, qtbot
 ):
     from types import SimpleNamespace
+
     from PyQt6.QtCore import Qt
 
     class Similar:
@@ -691,7 +695,9 @@ def test_clicking_similar_movie_opens_its_details(
 ):
     """Clicking a recommendation navigates to the selected movie."""
     from types import SimpleNamespace
+
     from PyQt6.QtCore import Qt
+
     from src.ui.movie_card import MovieCard
 
     class FakeRecommendationService:
@@ -749,7 +755,7 @@ def test_carousel_scrolls_with_mouse_wheel(
     """Mouse-wheel input over the carousel scrolls horizontally."""
     from types import SimpleNamespace
 
-    from PyQt6.QtCore import Qt, QPoint, QPointF
+    from PyQt6.QtCore import QPoint, QPointF, Qt
     from PyQt6.QtGui import QWheelEvent
 
     class FakeRecommendationService:
@@ -821,8 +827,9 @@ def test_carousel_scrolls_when_wheel_is_over_movie_card(
     """Mouse-wheel input over a movie card scrolls the carousel."""
     from types import SimpleNamespace
 
-    from PyQt6.QtCore import Qt, QPoint, QPointF
+    from PyQt6.QtCore import QPoint, QPointF, Qt
     from PyQt6.QtGui import QWheelEvent
+
     from src.ui.movie_card import MovieCard
 
     class FakeRecommendationService:
@@ -977,7 +984,7 @@ def test_detail_handles_watchlist_state_load_failure(error_window):
 
 
 def test_detail_handles_rating_save_failure(error_window):
-    detail, ratings, watchlist, critical, warning = error_window
+    detail, ratings, _watchlist, critical, warning = error_window
 
     ratings.rate_movie.side_effect = ServiceError(
         "Unable to save rating."
@@ -999,7 +1006,7 @@ def test_detail_handles_rating_save_failure(error_window):
 
 
 def test_detail_handles_rating_refresh_failure_after_save(error_window):
-    detail, ratings, watchlist, critical, warning = error_window
+    detail, ratings, _watchlist, critical, warning = error_window
 
     ratings.get_rating.side_effect = ServiceError(
         "Unable to refresh rating."
@@ -1025,7 +1032,7 @@ def test_detail_handles_rating_refresh_failure_after_save(error_window):
 
 
 def test_detail_handles_watchlist_toggle_failure(error_window):
-    detail, ratings, watchlist, critical, warning = error_window
+    detail, _ratings, watchlist, critical, warning = error_window
 
     watchlist.toggle.side_effect = ServiceError(
         "Unable to update watchlist."
@@ -1050,7 +1057,7 @@ def test_detail_handles_watchlist_toggle_failure(error_window):
 def test_detail_handles_watchlist_refresh_failure_after_toggle(
     error_window
 ):
-    detail, ratings, watchlist, critical, warning = error_window
+    detail, _ratings, watchlist, critical, warning = error_window
 
     watchlist.toggle.return_value = True
     watchlist.is_in_watchlist.side_effect = ServiceError(

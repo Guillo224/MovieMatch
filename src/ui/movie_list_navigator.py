@@ -1,5 +1,5 @@
 
-from PyQt6.QtCore import QObject, QEvent, Qt
+from PyQt6.QtCore import QEvent, QObject, Qt
 
 
 class MovieListNavigator(QObject):

@@ -74,6 +74,7 @@ def _run(code, db_path):
     result = subprocess.run(
         [sys.executable, "-c", code, str(db_path)],
         cwd=PROJECT_ROOT,
+        check=False,
         capture_output=True,
         text=True,
         timeout=60,

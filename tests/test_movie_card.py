@@ -1,22 +1,11 @@
 
 import pytest
-from PyQt6.QtCore import Qt, QEvent
-from PyQt6.QtGui import QKeyEvent, QPixmap, QColor
-from PyQt6.QtWidgets import QApplication, QLabel, QWidget, QVBoxLayout
+from PyQt6.QtCore import QEvent, Qt
+from PyQt6.QtGui import QColor, QKeyEvent, QPixmap
+from PyQt6.QtWidgets import QApplication, QLabel, QVBoxLayout, QWidget
 
 from src.models.movie import Movie
 from src.ui.movie_card import MovieCard
-
-
-def make_movie(movie_id=42):
-    return SimpleNamespace(
-        movie_id=movie_id,
-        title=f"Movie {movie_id}",
-        release_year=2020,
-        genres=["Action", "Drama"],
-        avg_rating=4.0,
-        poster_path=None,
-    )
 
 
 @pytest.fixture(params=["list", "poster"])
