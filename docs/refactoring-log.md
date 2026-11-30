@@ -199,8 +199,3 @@ Three localized Ruff suppressions were intentionally retained to preserve establ
 
 The final audit improved code maintainability, consistency, exception handling, and automated test reliability without introducing new application features.
 
-### Usability Corrections
-
-| Location | Improvement | Verification |
-|---|---|---|
-| `src/ui/register_window.py`, `tests/test_register_navigation.py` | Displayed the existing 72-byte password limit and updated the corresponding GUI test. | 79 targeted tests passed; full regression passed. |

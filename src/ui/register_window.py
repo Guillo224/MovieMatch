@@ -12,7 +12,6 @@ from PyQt6.QtWidgets import (
 )
 
 from src.services.auth_service import (
-    MAX_PASSWORD_BYTES,
     MIN_PASSWORD_LENGTH,
     PASSWORD_SYMBOLS,
     AuthService,
@@ -87,7 +86,6 @@ class RegisterWindow(QWidget):
         self.password_requirements = QLabel(
             "Password requirements:\n"
             f"• At least {MIN_PASSWORD_LENGTH} characters\n"
-            f"• No more than {MAX_PASSWORD_BYTES} bytes (UTF-8)\n"
             "• Uppercase and lowercase letters\n"
             "• At least one digit (0-9)\n"
             f"• At least one symbol: {' '.join(PASSWORD_SYMBOLS)}\n"
