@@ -111,11 +111,10 @@ is available in the account dashboard preview and More Like This.
 | Operating system | Python | Terminal | Result |
 |---|---|---|---|
 | Windows 11 | 3.14.10 | Git Bash | Full test suite passing, GUI flow verified |
-| Debian 13.7 (MATE, live USB) | 3.13.5 (system Python) | MATE Terminal | Full test suite passing, GUI flow verified (2026-11-21) |
+| Debian 13.7 (MATE, live USB) | 3.13.5 (system Python) | MATE Terminal | Full test suite passing (734 passed, 1 xfailed), GUI flow verified (2026-11-29) |
 
-The Debian verification was performed before the final GUI redesign.
-The latest integrated version requires additional cross-platform
-verification.
+Both platforms were tested with the same final version (main at commit
+00210e0) and the same data package, without source code changes.
 
 ## Requirements
 
@@ -227,6 +226,15 @@ python -m src.main
 Always run it as a module (`-m src.main`). Running `src/main.py` by file path
 (double-clicking it, or an editor's "Run" button on the file) makes Python
 treat `src/` as the import root and fails with `No module named 'src'`.
+
+By default, the app reads `data/movies.db` and `assets/posters/` from the
+folder it is started from, so start it from the project root. To keep the
+data somewhere else, set `MOVIEMATCH_DATA_ROOT` to the folder that contains
+`data/` and `assets/`, for example:
+
+```bash
+MOVIEMATCH_DATA_ROOT=~/moviematch-data python -m src.main
+```
 
 ## First use
 
