@@ -113,8 +113,9 @@ is available in the account dashboard preview and More Like This.
 | Windows 11 | 3.14.10 | Git Bash | Full test suite passing, GUI flow verified |
 | Debian 13.7 (MATE, live USB) | 3.13.5 (system Python) | MATE Terminal | Full test suite passing (734 passed, 1 xfailed), GUI flow verified (2026-11-29) |
 
-Both platforms were tested with the same final version (main at commit
-00210e0) and the same data package, without source code changes.
+Both platforms were tested with the same data package and without source
+code changes. The Debian run used main at commit 00210e0; the final
+code-quality refactoring (!48) was merged afterwards and added no features.
 
 ## Requirements
 
@@ -124,7 +125,7 @@ Both platforms were tested with the same final version (main at commit
   - `requirements.txt` to run the app: PyQt6, pandas, NumPy, Pillow,
     bcrypt, requests.
   - `requirements-dev.txt` to run the tests: the above plus pytest,
-    pytest-qt and pytest-cov.
+    pytest-qt, pytest-cov, and Ruff.
 - **The data package** `moviematch-data-ml-32m.zip` (about 292 MB,
   328 MB unzipped). It holds `data/movies.db` and `assets/posters/`,
   which are too large for git. See [step 4](#4-get-the-data).
